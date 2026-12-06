@@ -183,7 +183,7 @@ async function onUpdate(u) {
     if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t; delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅'); }
     return;
   }
-  if (t === '/start' || t === '/help') return void say('команды:\n/orders — актуальные заказы\n/sent — отправленные\n/month — итоги месяца\n/all — последние 10 заказов\n\nчтобы найти заказ, просто пришли ник телеграма, телефон, почту, номер заказа или трек');
+  if (t === '/start' || t === '/help') return void say('команды:\n/orders — актуальные заказы\n/sent — отправленные\n/month — итоги месяца\n/all — последние 10 заказов\n\nчтобы найти заказ, просто пришли ник телеграма, телефон, почту, индекс, номер заказа или трек');
   if (t === '/orders') {
     const dl = (o) => (o.paidAt || o.created) + SEND_DAYS * 864e5;
     const os = (await allOrders()).filter(o => OPEN.includes(o.status)).sort((a, b) => dl(a) - dl(b) || (STEP[a.status] || 0) - (STEP[b.status] || 0));
@@ -200,11 +200,11 @@ async function onUpdate(u) {
   }
   if (t && !t.startsWith('/')) { // поиск: ник, телефон, почта, номер заказа, трек
     const q = t.toLowerCase().replace(/^@/, '').replace(/^(https?:\/\/)?t\.me\//, ''), dg = q.replace(/\D/g, '');
-    const hit = (o) => (o.tg && o.tg.toLowerCase() === q) || String(o.inv) === q || (o.track && o.track.toLowerCase() === q)
+    const hit = (o) => (o.tg && o.tg.toLowerCase() === q) || String(o.inv) === q || (/^\d{6}$/.test(q) && o.index === q) || (o.track && o.track.toLowerCase() === q)
       || (dg.length >= 7 && String(o.phone || '').replace(/\D/g, '').slice(-10).endsWith(dg.slice(-10)))
       || (q.length >= 3 && [o.email, o.tg].some(v => String(v || '').toLowerCase().includes(q)));
     const os = (await allOrders()).filter(o => o.status !== 'pending' && hit(o)).sort((a, b) => b.paidAt - a.paidAt).slice(0, 10);
-    if (!os.length) return void say('ничего не нашёл. ищу по нику телеграма, телефону, почте, номеру заказа или треку');
+    if (!os.length) return void say('ничего не нашёл. ищу по нику телеграма, телефону, почте, индексу, номеру заказа или треку');
     if (os.length === 1) return void say(card(os[0]), { reply_markup: kb(os[0]) });
     return void say(`нашёл ${os.length}:\n\n` + os.map(o => `${ST[o.status].split(' ')[0]} ${esc(o.title.split(' ')[0])} ${o.size} · ${esc(o.name)} · ${dayW(o.paidAt)}`).join('\n'),
       { reply_markup: { inline_keyboard: os.map(o => [{ text: `${o.title.split(' ')[0]} ${o.size} · ${o.name.split(' ')[0]} №${o.inv}`.slice(0, 60), callback_data: `open:${o.inv}` }]) } });
