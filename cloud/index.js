@@ -164,7 +164,7 @@ async function onUpdate(u) {
     if (act === 'chg') { // ошибся кнопкой → выбрать любой статус вручную
       await tg('answerCallbackQuery', { callback_query_id: cq.id });
       await say(`заказ ${inv} сейчас: ${ST[o.status]}\nкакой поставить?`, { reply_markup: { inline_keyboard:
-        ['paid', 'tee', 'printing', 'sent', 'exchange', 'defect', 'cancel'].filter(k => k !== o.status).map(k => [{ text: ST[k], callback_data: k === 'sent' ? `sent:${inv}` : `st:${inv}:${k}` }]) } });
+        ['paid', 'tee', 'printing', 'sent'].filter(k => k !== o.status).map(k => [{ text: ST[k], callback_data: k === 'sent' ? `sent:${inv}` : `st:${inv}:${k}` }]) } });
       return;
     }
     if (act === 'notrack') { await sPut('state.json', {}); await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'ок, не отправлен' }); return; }
