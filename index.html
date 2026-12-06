@@ -104,7 +104,7 @@ footer img{height:46px}
 <footer>
 <img src="img/toky_logo_red.svg" alt="">
 <div class="soc"><a href="#" id="vk">vk</a><a href="#" id="ig">instagram</a><a href="#" id="tg">telegram</a><a href="#" id="av">авито</a></div>
-<div>шьём и печатаем под заказ в москве. доставка сдэк по россии, в снг по договорённости.</div>
+<div>печатаем под заказ в москве. доставка сдэк по россии, в снг по договорённости.</div>
 <div><a href="mailto:ggllss@bk.ru">ggllss@bk.ru</a></div>
 <div class="soc" style="font-weight:500;color:var(--g)"><a href="legal.html#offer">оферта</a><a href="legal.html#delivery">доставка и возврат</a><a href="legal.html#privacy">персональные данные</a><a href="legal.html#req">реквизиты</a></div>
 </footer>
@@ -132,11 +132,11 @@ const BASE=`<p>Чёрная оверсайз, 100% хлопок, 250 г/м². П
 function home(){
  app.innerHTML=`<section class="hero"><div class="cap">коллекция 01 · пятерняшки</div>
  <h1>пять сестёр.<br><span>пять футболок.</span></h1>
- <p>Плотный чёрный хлопок, свободная посадка, большой принт на спине. Делаем под заказ, 5–7 дней.</p></section>
+ <p>Каждая со своим принтом на спине и груди. Делаем под заказ, 5–7 дней.</p></section>
  <div class="bar"><span class="cap">все модели</span><span class="cap">${P.length} шт</span></div>
  <div class="grid">${P.map(p=>`<a class="card" href="#/p/${p.id}"><div class="ph"><img src="${p.img[0]}" alt="${p.name}" loading="lazy"><img src="${p.img[1]}" alt="" loading="lazy"></div>
  <div class="nm">${p.name}<small>футболка оверсайз · ${p.no}</small></div><div class="pr">${rub(p.price)}</div></a>`).join('')}${P.length%2?`<div class="card soon"><div class="ph"><span>ичика и ёцуба<br>скоро</span></div></div>`:''}</div>
- ${infoBlocks()}`;
+`;
 }
 function infoBlocks(){return `<div class="info">
  <div><span class="cap">ткань</span><b>250 г, 100% хлопок</b><p>Плотная, не просвечивает и держит форму. Оверсайз с опущенным плечом.</p></div>
