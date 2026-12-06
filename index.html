@@ -99,6 +99,9 @@ footer img{height:46px}
 <div class="toast" id="toast"></div>
 <script>
 const SHIP=350; // доставка СДЭК, фикс
+// оплата Robokassa: подпись = md5("toky:СУММА::Пароль#1"), считается заранее, сам пароль на сайт не попадает
+const PAY={login:'toky',sig:{/* '2840':'md5...' */},test:0};
+const ORDER_MAIL='ggllss@bk.ru'; // куда приходят заказы (formsubmit.co)
 const P=[
  {id:'nino',name:'Нино Накано',no:'02',price:2490,img:['img/nino_back.jpg','img/nino_chest.jpg'],
   txt:'Вторая из пятерняшек. Большой принт на спине, карточки с эмоциями и подпись, на груди маленькая карточка с именем.'},
@@ -158,8 +161,18 @@ function order(id,size){
  <div class="all"><span>итого</span><span>${rub(p.price+SHIP)}</span></div></div>
  <button class="btn">перейти к оплате</button>
  <div class="note">Нажимая кнопку, ты принимаешь <a href="legal.html#offer" style="text-decoration:underline">оферту</a> и соглашаешься с <a href="legal.html#privacy" style="text-decoration:underline">обработкой данных</a>. Футболка изготавливается под твой заказ после оплаты.</div></form>`;
- $('#f').onsubmit=e=>{e.preventDefault();const o=Object.fromEntries(new FormData(e.target));o.item=p.name;o.size=size;o.sum=p.price+SHIP;
-  console.log('ORDER',o); toast('оплата пока не подключена');}; // TODO: отправка заказа + ссылка Robokassa
+ $('#f').onsubmit=async e=>{e.preventDefault();
+  const o=Object.fromEntries(new FormData(e.target)),sum=p.price+SHIP,sig=PAY.sig[sum];
+  if(!sig){toast('оплата скоро заработает, напиши нам: '+ORDER_MAIL);return}
+  const btn=e.target.querySelector('button');btn.disabled=true;btn.textContent='секунду…';
+  const no='T'+Date.now().toString(36).toUpperCase();
+  try{await fetch('https://formsubmit.co/ajax/'+ORDER_MAIL,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
+   body:JSON.stringify({_subject:'заказ '+no+': '+p.name+' '+size,заказ:no,товар:p.name,размер:size,сумма:sum,имя:o.name,телефон:o.phone,почта:o.email,сдэк:o.addr,комментарий:o.comment||'-'})})}catch(_){}
+  const f=document.createElement('form');f.method='POST';f.action='https://auth.robokassa.ru/Merchant/Index.aspx';
+  const v={MerchantLogin:PAY.login,OutSum:sum,Description:`${no} ${p.name} ${size}, ${o.name}, ${o.phone}`.slice(0,100),SignatureValue:sig,Email:o.email,Culture:'ru'};
+  if(PAY.test)v.IsTest=1;
+  for(const k in v){const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v[k];f.appendChild(i)}
+  document.body.appendChild(f);f.submit();};
 }
 function info(){app.innerHTML=`<section class="hero"><div class="cap">как всё устроено</div><h1>доставка<br><span>и оплата</span></h1></section>${infoBlocks()}`}
 function toast(t){const x=$('#toast');x.textContent=t;x.style.display='block';setTimeout(()=>x.style.display='none',2500)}
