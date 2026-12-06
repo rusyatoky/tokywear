@@ -101,15 +101,15 @@ footer img{height:46px}
 <footer>
 <img src="img/toky_logo_red.svg" alt="">
 <div class="soc"><a href="#" id="vk">vk</a><a href="#" id="ig">instagram</a><a href="#" id="tg">telegram</a><a href="#" id="av">авито</a></div>
-<div>шьём и печатаем под заказ в москве. доставка сдэк по россии и снг.</div>
+<div>шьём и печатаем под заказ в москве. доставка сдэк по россии, в снг по договорённости.</div>
 <div><a href="mailto:ggllss@bk.ru">ggllss@bk.ru</a></div>
 <div class="soc" style="font-weight:500;color:var(--g)"><a href="legal.html#offer">оферта</a><a href="legal.html#delivery">доставка и возврат</a><a href="legal.html#privacy">персональные данные</a><a href="legal.html#req">реквизиты</a></div>
 </footer>
 <div class="toast" id="toast"></div>
 <script>
-const SHIP=350; // доставка СДЭК, фикс
+const SHIP=0; // доставка СДЭК оплачивается получателем при получении (до подключения виджета СДЭК)
 // оплата Robokassa: подпись = md5("toky:СУММА::Пароль#1"), считается заранее, сам пароль на сайт не попадает
-const PAY={login:'toky',sig:{/* '2840':'md5...' */},test:0};
+const PAY={login:'toky',sig:{/* '2490':'md5(toky:2490::Пароль#1)' */},test:0};
 const ORDER_MAIL='ggllss@bk.ru'; // куда приходят заказы (formsubmit.co)
 const P=[
  {id:'nino',name:'Нино Накано',no:'02',price:2490,img:['img/nino_back.jpg','img/nino_chest.jpg'],
@@ -134,7 +134,7 @@ function home(){
 function infoBlocks(){return `<div class="info">
  <div><span class="cap">ткань</span><b>250 г, 100% хлопок</b><p>Плотная, не просвечивает и держит форму. Оверсайз с опущенным плечом.</p></div>
  <div><span class="cap">печать</span><b>DTF, спина и грудь</b><p>Яркие цвета и чёткие края. Стирать наизнанку, гладить с изнанки.</p></div>
- <div><span class="cap">доставка</span><b>СДЭК, ${rub(SHIP)}</b><p>Печатаем под заказ 5–7 дней, потом отправляем в пункт СДЭК. Россия и СНГ.</p></div></div>`}
+ <div><span class="cap">доставка</span><b>СДЭК, оплата при получении</b><p>Печатаем под заказ 5–7 дней и отправляем в твой пункт СДЭК. Доставку оплачиваешь в пункте, по России обычно 300–700 ₽. Страны СНГ: напиши нам перед заказом.</p></div></div>`}
 let sel={};
 function product(id){
  const p=P.find(x=>x.id==id); if(!p) return home();
@@ -148,7 +148,7 @@ function product(id){
  <div class="acc">
  <details><summary>описание</summary><p>${p.txt}</p>${BASE}</details>
  <details id="szd"><summary>размеры</summary><img src="img/toky_razmery.png" alt="таблица размеров" loading="lazy"></details>
- <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>СДЭК до пункта выдачи: ${rub(SHIP)}, Россия и СНГ</li><li>оплата онлайн картой или СБП, чек приходит на почту</li><li>не подошёл размер: обменяем, <a class="lnk" href="legal.html#ret">как это работает</a></li></ul></details>
+ <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>доставка СДЭК до пункта выдачи, оплачивается при получении по тарифу СДЭК</li><li>оплата онлайн картой или СБП, чек приходит на почту</li><li>не подошёл размер: обменяем, <a class="lnk" href="legal.html#ret">как это работает</a></li></ul></details>
  <details><summary>уход</summary><p>Стирать наизнанку при 30–40°, без отбеливателя. Сушить без сушильной машины. Гладить с изнанки.</p></details>
  </div></div></div>`;
  const g=$('#gal'),d=[...document.querySelectorAll('#dots i')];
@@ -174,8 +174,8 @@ function order(id,size){
  <label><span class="cap">почта для чека</span><input name="email" type="email" required autocomplete="email"></label>
  <label><span class="cap">город и адрес пункта сдэк</span><textarea name="addr" rows="2" required placeholder="москва, ул. ..."></textarea></label>
  <label><span class="cap">телеграм или комментарий</span><input name="comment" placeholder="необязательно"></label>
- <div class="tot"><div><span>футболка</span><span>${rub(p.price)}</span></div><div><span>доставка сдэк</span><span>${rub(SHIP)}</span></div>
- <div class="all"><span>итого</span><span>${rub(p.price+SHIP)}</span></div></div>
+ <div class="tot"><div><span>футболка</span><span>${rub(p.price)}</span></div><div><span>доставка сдэк</span><span>при получении</span></div>
+ <div class="all"><span>к оплате</span><span>${rub(p.price+SHIP)}</span></div></div>
  <button class="btn">перейти к оплате</button>
  <div class="note">Нажимая кнопку, ты принимаешь <a href="legal.html#offer" style="text-decoration:underline">оферту</a> и соглашаешься с <a href="legal.html#privacy" style="text-decoration:underline">обработкой данных</a>. Печатаем после оплаты, 5–7 дней.</div></form>`;
  $('#f').onsubmit=async e=>{e.preventDefault();
