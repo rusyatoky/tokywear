@@ -103,9 +103,9 @@ footer img{height:46px}
 <main id="app"></main>
 <footer>
 <img src="img/toky_logo_red.svg" alt="">
-<div class="soc"><a href="#" id="vk">vk</a><a href="#" id="ig">instagram</a><a href="#" id="tg">telegram</a><a href="#" id="av">авито</a></div>
-<div>печатаем под заказ в москве. доставка сдэк по россии, в снг по договорённости.</div>
-<div><a href="mailto:ggllss@bk.ru">ggllss@bk.ru</a></div>
+<div class="soc"><a href="#" id="vk">vk</a><a href="https://t.me/tokywork" target="_blank" rel="noopener" id="tg">telegram</a><a href="#" id="av">авито</a></div>
+<div>печатаем под заказ в москве. доставка сдэк и почтой россии. из снг? напиши в <a href="https://t.me/tokywork" target="_blank" rel="noopener" style="text-decoration:underline">телеграм</a></div>
+<div><a href="https://t.me/tokywork" target="_blank" rel="noopener">@tokywork</a></div>
 <div class="soc" style="font-weight:500;color:var(--g)"><a href="legal.html#offer">оферта</a><a href="legal.html#delivery">доставка и возврат</a><a href="legal.html#privacy">персональные данные</a><a href="legal.html#req">реквизиты</a></div>
 </footer>
 <div class="toast" id="toast"></div>
@@ -118,6 +118,8 @@ const shipOf=r=>{const x=REG.find(q=>q[0]==r);return x?ZONE[x[1]]:0};
 // сумму, номер заказа и подпись Robokassa считает облачная функция (API); заказ приходит в Telegram-бот после оплаты
 const API='https://functions.yandexcloud.net/d4e9o1sq0n3od7ua1bsr';
 const ORDER_MAIL='ggllss@bk.ru'; // почта для связи
+const TG='tokywork'; // ник телеграма для клиентов, без @
+const TGA=`<a class="lnk" href="https://t.me/${TG}" target="_blank" rel="noopener">телеграм</a>`;
 const P=[
  {id:'nino',name:'Нино Накано',no:'02',price:2490,img:['img/nino_back.jpg','img/nino_chest.jpg'],
   txt:'Вторая из пятерняшек. Большой принт на спине, карточки с эмоциями и подпись, на груди маленькая карточка с именем.'},
@@ -142,7 +144,7 @@ function home(){
 function infoBlocks(){return `<div class="info">
  <div><span class="cap">ткань</span><b>250 г, 100% хлопок</b><p>Плотная, не просвечивает и держит форму. Оверсайз с опущенным плечом.</p></div>
  <div><span class="cap">печать</span><b>DTF, спина и грудь</b><p>Яркие цвета и чёткие края. Стирать наизнанку, гладить с изнанки.</p></div>
- <div><span class="cap">доставка</span><b>СДЭК или Почта России</b><p>Печатаем под заказ 5–7 дней и отправляем в пункт СДЭК или на почту. Цена доставки видна при оформлении. Страны СНГ: напиши нам перед заказом.</p></div></div>`}
+ <div><span class="cap">доставка</span><b>СДЭК или Почта России</b><p>Печатаем под заказ 5–7 дней и отправляем в пункт СДЭК или на почту. Цена доставки видна при оформлении. Из СНГ? Напиши в ${TGA}, посчитаем доставку.</p></div></div>`}
 let sel={};
 function product(id){
  const p=P.find(x=>x.id==id); if(!p) return home();
@@ -190,7 +192,7 @@ function order(id,size){
   <label><span class="cap">индекс</span><input name="index" id="idx" inputmode="numeric" placeholder="6 цифр"></label>
   <label><span class="cap">адрес</span><textarea name="paddr" rows="1" placeholder="новосибирск, ленина 12, кв 5"></textarea></label>
  </div>
- <div class="note" style="margin-top:8px">Другая страна? Напиши на ${ORDER_MAIL}</div>
+ <div class="note" style="margin-top:8px">Другая страна? Напиши в ${TGA}</div>
  <label><span class="cap">телеграм</span><input name="tg" placeholder="@ник, если удобно" autocomplete="off"></label>
  <label><span class="cap">комментарий</span><input name="comment"></label>
  <div class="tot"><div><span>футболка</span><span>${rub(p.price)}</span></div><div><span id="shn">доставка сдэк</span><span id="shp">выбери регион</span></div>
@@ -230,7 +232,7 @@ function order(id,size){
   if(way=='pochta'&&!(D(o.paddr)&&W(o.paddr)>=1)){toast('напиши адрес полностью: город, улица, дом, квартира');return}
   const btn=$('#go');btn.disabled=true;btn.textContent='секунду…';
   let pay;try{const r=await fetch(API+'?a=pay',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({id:p.id,size,ship:way,reg:o.reg,index:o.index,addr:way=='cdek'?o.addr:o.paddr,name:o.name,phone:o.phone,email:o.email,tg:o.tg,comment:o.comment})});pay=await r.json()}catch(_){pay={error:'нет связи'}}
-  if(!pay.sig){btn.disabled=false;btn.textContent='перейти к оплате';toast(pay.error=='оплата ещё не настроена'?'оплата скоро заработает, напиши нам: '+ORDER_MAIL:(pay.error||'ошибка, попробуй ещё раз'));return}
+  if(!pay.sig){btn.disabled=false;btn.textContent='перейти к оплате';toast(pay.error=='оплата ещё не настроена'?'оплата скоро заработает, напиши нам в телеграм @'+TG:(pay.error||'ошибка, попробуй ещё раз'));return}
   const f=document.createElement('form');f.method='POST';f.action='https://auth.robokassa.ru/Merchant/Index.aspx';
   const v={MerchantLogin:pay.login,OutSum:pay.sum,InvId:pay.inv,Description:`Изготовление футболки ${p.name} ${size} по заказу`.slice(0,100),SignatureValue:pay.sig,Email:o.email,Culture:'ru'};
   if(pay.receipt)v.Receipt=pay.receipt;
