@@ -210,8 +210,11 @@ exports.handler = async (ev, ctx) => {
       const o = { inv, status: 'pending', created: Date.now(), id: b.id, title: pr[0], size: b.size, price: pr[1], way: b.ship, reg: s(b.reg, 60), index: s(b.index, 6),
         addr: s(b.addr, 300), name: s(b.name, 100), phone: s(b.phone, 40), email: s(b.email, 100), comment: s(b.comment, 300), ship, shipRaw, sum };
       await putOrder(o);
-      const sig = md5(`${LOGIN}:${sum}:${inv}:${env.ROBO_PASS1}`);
-      return ok({ login: LOGIN, sum, ship, inv, sig, test: env.ROBO_TEST === '1' ? 1 : 0 });
+      // чек самозанятого: что именно продано (название попадает в чек «Мой налог»). ROBO_RECEIPT=0 отключает
+      const item = (name, s) => ({ name, quantity: 1, sum: s, payment_method: 'full_payment', payment_object: 'service', tax: 'none' });
+      const receipt = env.ROBO_RECEIPT === '0' ? '' : JSON.stringify({ items: [item(`Изготовление футболки с принтом по индивидуальному заказу (${pr[0]}, ${b.size})`, pr[1]), item('Доставка', ship)] });
+      const sig = md5(`${LOGIN}:${sum}:${inv}${receipt ? ':' + receipt : ''}:${env.ROBO_PASS1}`);
+      return ok({ login: LOGIN, sum, ship, inv, sig, receipt, test: env.ROBO_TEST === '1' ? 1 : 0 });
     }
 
     if (q.a === 'result') { // Robokassa ResultURL (метод POST)

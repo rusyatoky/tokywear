@@ -216,6 +216,7 @@ function order(id,size){
   if(!pay.sig){btn.disabled=false;btn.textContent='перейти к оплате';toast(pay.error=='оплата ещё не настроена'?'оплата скоро заработает, напиши нам: '+ORDER_MAIL:(pay.error||'ошибка, попробуй ещё раз'));return}
   const f=document.createElement('form');f.method='POST';f.action='https://auth.robokassa.ru/Merchant/Index.aspx';
   const v={MerchantLogin:pay.login,OutSum:pay.sum,InvId:pay.inv,Description:`Изготовление футболки ${p.name} ${size} по заказу`.slice(0,100),SignatureValue:pay.sig,Email:o.email,Culture:'ru'};
+  if(pay.receipt)v.Receipt=pay.receipt;
   if(pay.test)v.IsTest=1;
   for(const k in v){const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v[k];f.appendChild(i)}
   document.body.appendChild(f);f.submit();};
