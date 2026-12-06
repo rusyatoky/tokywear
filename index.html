@@ -183,15 +183,15 @@ function order(id,size){
  <div class="ways"><button type="button" class="on" data-w="cdek">сдэк</button><button type="button" data-w="pochta">почта россии</button></div>
  <div id="w-cdek">
   <label><span class="cap">регион</span><select name="reg" id="reg"><option value="">выбери регион</option>${REG.map(r=>`<option>${r[0]}</option>`).join('')}</select></label>
-  <label><span class="cap">город и адрес пункта сдэк · <a class="lnk" href="https://www.cdek.ru/ru/offices" target="_blank" rel="noopener">найти на карте</a></span><textarea name="addr" rows="2" placeholder="город, улица, дом. например: москва, пятницкая 71/5 с2"></textarea></label>
+  <label><span class="cap">адрес пункта сдэк · <a class="lnk" href="https://www.cdek.ru/ru/offices" target="_blank" rel="noopener">найти на карте</a></span><textarea name="addr" rows="1" placeholder="москва, пятницкая 71"></textarea></label>
  </div>
  <div id="w-pochta" hidden>
-  <label><span class="cap">индекс</span><input name="index" id="idx" inputmode="numeric" placeholder="6 цифр, например 630099"></label>
-  <label><span class="cap">адрес: город, улица, дом, квартира</span><textarea name="paddr" rows="2" placeholder="новосибирск, ул. ..."></textarea></label>
+  <label><span class="cap">индекс</span><input name="index" id="idx" inputmode="numeric" placeholder="6 цифр"></label>
+  <label><span class="cap">адрес</span><textarea name="paddr" rows="1" placeholder="новосибирск, ленина 12, кв 5"></textarea></label>
  </div>
- <div class="note" style="margin-top:8px">Другая страна (Беларусь, Казахстан, Киргизия и др.): напиши нам на ${ORDER_MAIL}, посчитаем доставку.</div>
- <label><span class="cap">телеграм, если удобно писать туда</span><input name="tg" placeholder="@ник, необязательно" autocomplete="off"></label>
- <label><span class="cap">комментарий</span><input name="comment" placeholder="необязательно"></label>
+ <div class="note" style="margin-top:8px">Другая страна? Напиши на ${ORDER_MAIL}</div>
+ <label><span class="cap">телеграм</span><input name="tg" placeholder="@ник, если удобно" autocomplete="off"></label>
+ <label><span class="cap">комментарий</span><input name="comment"></label>
  <div class="tot"><div><span>футболка</span><span>${rub(p.price)}</span></div><div><span id="shn">доставка сдэк</span><span id="shp">выбери регион</span></div>
  <div class="all"><span>к оплате</span><span id="tot">${rub(p.price)}</span></div></div>
  <button class="btn" id="go">перейти к оплате</button>
