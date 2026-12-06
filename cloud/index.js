@@ -248,7 +248,7 @@ exports.handler = async (ev, ctx) => {
       return ok(res);
     }
     if (q.a === 'setup') { // один раз: привязать вебхук бота к этой функции
-      const url = `https://functions.yandexcloud.net/${ctx.functionName}?a=tg`;
+      const url = env.TG_API ? env.TG_API.replace(/\/$/, '') + '/hook' : `https://functions.yandexcloud.net/${ctx.functionName}?a=tg`; // Telegram не достаёт до облака напрямую → через мостик
       const r = await tg('setWebhook', { url, secret_token: env.TG_SECRET, allowed_updates: ['message', 'callback_query'] });
       await tg('setMyCommands', { commands: [{ command: 'orders', description: 'что ещё не отправлено' }, { command: 'month', description: 'итоги месяца' }, { command: 'all', description: 'последние заказы' }] });
       return ok({ webhook: r.ok ? 'ок' : r.description });
