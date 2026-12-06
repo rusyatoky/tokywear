@@ -18,6 +18,8 @@ h1{font-family:Dela;font-weight:400;font-size:26px;color:#F1ECE4;margin:40px 0 6
 h2{font-size:16px;color:#F1ECE4;margin:26px 0 6px}
 .meta{color:#8c877f;font-size:13px}
 .req{border:1px solid #2a2826;padding:16px;margin-top:20px}
+.back{display:block;max-width:400px;margin:48px 0 0;padding:14px;border:1.5px solid #2a2826;color:#8c877f;text-align:center;font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;text-decoration:none}
+.back:hover{border-color:#F1ECE4;color:#F1ECE4}
 </style></head><body>
 <header><a href="index.html#/"><img src="img/toky_logo_white.svg" alt="toky"></a>
 <nav><a href="#offer">оферта</a><a href="#delivery">доставка и возврат</a><a href="#privacy">данные</a></nav></header>
@@ -78,4 +80,7 @@ h2{font-size:16px;color:#F1ECE4;margin:26px 0 6px}
 <p>6. Данные хранятся не дольше, чем нужно для исполнения заказа и требований закона, затем удаляются.</p>
 <p>7. Субъект вправе запросить сведения о своих данных, их уточнение или удаление, а также отозвать согласие, написав на ggllss@bk.ru. Ответ направляется в течение 10 рабочих дней.</p>
 <p>8. Сайт не использует рекламные трекеры и не продаёт данные третьим лицам.</p>
-</main></body></html>
+<a class="back" id="back" href="index.html#/">← назад в магазин</a>
+</main>
+<script>try{const l=sessionStorage.getItem('toky_last');if(l)document.getElementById('back').href='index.html'+l}catch(e){}</script>
+</body></html>

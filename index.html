@@ -59,6 +59,8 @@ main{flex:1;width:100%;max-width:1200px;margin:0 auto}
 .btn{display:block;width:100%;background:var(--r);color:#fff;font-weight:800;font-size:15px;letter-spacing:.06em;text-transform:uppercase;padding:17px;margin-top:18px;text-align:center}
 .btn:disabled{opacity:.4}
 .btn.ghost{background:none;border:1.5px solid var(--w);color:var(--w)}
+.back{display:block;margin:36px 18px 40px;padding:14px;border:1.5px solid var(--l);color:var(--g);text-align:center;font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;width:calc(100% - 36px);max-width:400px}
+.back:hover{border-color:var(--w);color:var(--w)}
 .acc{border-top:1px solid var(--l);margin-top:26px}
 .acc details{border-bottom:1px solid var(--l)}
 .acc summary{list-style:none;padding:16px 0;font-weight:700;font-size:14px;display:flex;justify-content:space-between;cursor:pointer}
@@ -176,7 +178,12 @@ function order(id,size){
 }
 function info(){app.innerHTML=`<section class="hero"><div class="cap">как всё устроено</div><h1>доставка<br><span>и оплата</span></h1></section>${infoBlocks()}`}
 function toast(t){const x=$('#toast');x.textContent=t;x.style.display='block';setTimeout(()=>x.style.display='none',2500)}
+const hist=[];
+function goBack(){if(hist.length>1)history.back();else location.hash='#/'}
 function route(){const h=location.hash.slice(2).split('/');scrollTo(0,0);
- if(h[0]=='p')product(h[1]);else if(h[0]=='order')order(h[1],h[2]);else if(h[0]=='info')info();else home()}
+ const cur=location.hash||'#/';if(hist.length>1&&hist[hist.length-2]==cur)hist.pop();else if(hist[hist.length-1]!=cur)hist.push(cur);
+ try{sessionStorage.setItem('toky_last',cur)}catch(e){}
+ if(h[0]=='p')product(h[1]);else if(h[0]=='order')order(h[1],h[2]);else if(h[0]=='info')info();else{home();return}
+ app.insertAdjacentHTML('beforeend','<button class="back" onclick="goBack()">← назад</button>')}
 addEventListener('hashchange',route);route();
 </script></body></html>
