@@ -85,7 +85,7 @@ async function tg(method, p) {
 }
 const say = (text, extra = {}) => tg('sendMessage', { chat_id: env.OWNER_ID, text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
 
-const ST = { pending: '⚪ ждёт оплаты', paid: '🔴 новый заказ', tee: '🟡 футболка заказана', printing: '🖨 в печати', sent: '📦 отправлен', exchange: '🔁 обмен', defect: '⚠️ брак', cancel: '✖️ отменён' };
+const ST = { pending: '⚪ ждёт оплаты', paid: '🆕 новый заказ', tee: '🟡 футболка заказана', printing: '🖨 в печати', sent: '📦 отправлен', exchange: '🔁 обмен', defect: '⚠️ брак', cancel: '✖️ отменён' };
 const OPEN = ['paid', 'tee', 'printing', 'exchange', 'defect'];
 const STEP = { paid: 0, exchange: 0, defect: 0, tee: 1, printing: 2 }; // при одинаковом сроке выше тот, где меньше сделано
 
@@ -190,7 +190,7 @@ async function onUpdate(u) {
     if (!os.length) return void say('всё отправлено 👌');
     const left = (o) => { const d = Math.ceil((dl(o) - Date.now()) / 864e5); return d > 0 ? `${d} дн.` : '❗срок вышел'; };
     const line = (o, i) => `${i + 1}. ${ST[o.status].split(' ')[0]} ${esc(o.title.split(' ')[0])} ${o.size} · ${o.way === 'pochta' ? 'почта' : 'сдэк'} · до ${dayW(dl(o))} (${left(o)})`;
-    return void say(`<b>не отправлено: ${os.length}</b>\n\n${os.map(line).join('\n')}\n\n🔴 новый · 🟡 футболка заказана · 🖨 в печати\nсверху самые срочные. нажми на заказ, чтобы открыть`, { reply_markup: { inline_keyboard:
+    return void say(`<b>не отправлено: ${os.length}</b>\n\n${os.map(line).join('\n')}\n\n🆕 новый · 🟡 футболка заказана · 🖨 в печати\nсверху самые срочные. нажми на заказ, чтобы открыть`, { reply_markup: { inline_keyboard:
       os.slice(0, 30).map((o, i) => [{ text: `${i + 1}. ${o.title.split(' ')[0]} ${o.size} №${o.inv}`, callback_data: `open:${o.inv}` }]) } });
   }
   if (t === '/sent') {
