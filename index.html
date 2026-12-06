@@ -183,10 +183,10 @@ function order(id,size){
  <div class="ways"><button type="button" class="on" data-w="cdek">сдэк</button><button type="button" data-w="pochta">почта россии</button></div>
  <div id="w-cdek">
   <label><span class="cap">регион</span><select name="reg" id="reg"><option value="">выбери регион</option>${REG.map(r=>`<option>${r[0]}</option>`).join('')}</select></label>
-  <label><span class="cap">город и адрес пункта сдэк</span><textarea name="addr" rows="2" placeholder="москва, ул. ..."></textarea></label>
+  <label><span class="cap">город и адрес пункта сдэк · <a class="lnk" href="https://www.cdek.ru/ru/offices" target="_blank" rel="noopener">найти на карте</a></span><textarea name="addr" rows="2" placeholder="москва, ул. ..."></textarea></label>
  </div>
  <div id="w-pochta" hidden>
-  <label><span class="cap">индекс</span><input name="index" id="idx" inputmode="numeric" maxlength="6" placeholder="6 цифр, например 630099"></label>
+  <label><span class="cap">индекс</span><input name="index" id="idx" inputmode="numeric" placeholder="6 цифр, например 630099"></label>
   <label><span class="cap">адрес: город, улица, дом, квартира</span><textarea name="paddr" rows="2" placeholder="новосибирск, ул. ..."></textarea></label>
  </div>
  <div class="note" style="margin-top:8px">Другая страна (Беларусь, Казахстан, Киргизия и др.): напиши нам на ${ORDER_MAIL}, посчитаем доставку.</div>

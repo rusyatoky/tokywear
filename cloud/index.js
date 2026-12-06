@@ -179,7 +179,7 @@ async function onUpdate(u) {
   if (t === '/month') {
     const msk = (x) => new Date(x + 3 * 36e5), now = msk(Date.now());
     const os = (await allOrders()).filter(o => o.paidAt && o.status !== 'cancel' && msk(o.paidAt).getUTCMonth() === now.getUTCMonth() && msk(o.paidAt).getUTCFullYear() === now.getUTCFullYear());
-    const sum = os.reduce((a, o) => a + o.sum, 0), ship = os.reduce((a, o) => a + (o.shipRaw || o.ship), 0);
+    const sum = os.reduce((a, o) => a + (o.paid || o.sum), 0), ship = os.reduce((a, o) => a + (o.shipRaw || o.ship), 0);
     return void say(`<b>этот месяц</b>\nзаказов: ${os.length}\nвыручка: ${rub(sum)}\nиз неё на доставку ~${rub(ship)}\nбез доставки: ${rub(sum - ship)}`);
   }
 }
@@ -204,7 +204,8 @@ exports.handler = async (ev, ctx) => {
       else return bad('нет доставки');
       if (!env.ROBO_PASS1 || !env.BUCKET) return bad('оплата ещё не настроена', 503);
       const sum = pr[1] + ship;
-      const inv = Math.floor(Date.now() / 1000) % 1e9; // номер заказа = InvId Robokassa
+      let inv = Math.floor(Date.now() / 1000) % 1e9; // номер заказа = InvId Robokassa
+      while (await getOrder(inv)) inv++; // два заказа в одну секунду
       const s = (v, n) => String(v || '').slice(0, n);
       const o = { inv, status: 'pending', created: Date.now(), id: b.id, title: pr[0], size: b.size, price: pr[1], way: b.ship, reg: s(b.reg, 60), index: s(b.index, 6),
         addr: s(b.addr, 300), name: s(b.name, 100), phone: s(b.phone, 40), email: s(b.email, 100), comment: s(b.comment, 300), ship, shipRaw, sum };
@@ -231,7 +232,7 @@ exports.handler = async (ev, ctx) => {
       const hs = ev.headers || {};
       const got = hs['X-Telegram-Bot-Api-Secret-Token'] || hs['x-telegram-bot-api-secret-token'];
       if (!env.TG_SECRET || got !== env.TG_SECRET) return { statusCode: 403, body: '' };
-      await onUpdate(JSON.parse(raw || '{}'));
+      try { await onUpdate(JSON.parse(raw || '{}')); } catch (e) { console.error('tg', e); } // всегда 200, иначе Telegram будет слать то же сообщение снова
       return { statusCode: 200, body: '' };
     }
 
