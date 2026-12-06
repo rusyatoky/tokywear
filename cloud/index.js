@@ -183,15 +183,14 @@ async function onUpdate(u) {
     if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t; delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅'); }
     return;
   }
-  if (t === '/start' || t === '/help') return void say('команды:\n/orders — что ещё не отправлено\n/sent — отправленные\n/month — итоги месяца\n/all — последние 10 заказов\n\nчтобы найти заказ, просто пришли ник телеграма, телефон, почту, номер заказа или трек');
+  if (t === '/start' || t === '/help') return void say('команды:\n/orders — актуальные заказы\n/sent — отправленные\n/month — итоги месяца\n/all — последние 10 заказов\n\nчтобы найти заказ, просто пришли ник телеграма, телефон, почту, номер заказа или трек');
   if (t === '/orders') {
     const dl = (o) => (o.paidAt || o.created) + SEND_DAYS * 864e5;
     const os = (await allOrders()).filter(o => OPEN.includes(o.status)).sort((a, b) => dl(a) - dl(b) || (STEP[a.status] || 0) - (STEP[b.status] || 0));
-    if (!os.length) return void say('всё отправлено 👌');
-    const left = (o) => { const d = Math.ceil((dl(o) - Date.now()) / 864e5); return d > 0 ? `${d} дн.` : '❗срок вышел'; };
-    const line = (o, i) => `${i + 1}. ${ST[o.status].split(' ')[0]} ${esc(o.title.split(' ')[0])} ${o.size} · ${o.way === 'pochta' ? 'почта' : 'сдэк'} · до ${dayW(dl(o))} (${left(o)})`;
-    return void say(`<b>не отправлено: ${os.length}</b>\n\n${os.map(line).join('\n')}\n\n🆕 новый · 🟡 футболка заказана · 🖨 в печати\nсверху самые срочные. нажми на заказ, чтобы открыть`, { reply_markup: { inline_keyboard:
-      os.slice(0, 30).map((o, i) => [{ text: `${i + 1}. ${o.title.split(' ')[0]} ${o.size} №${o.inv}`, callback_data: `open:${o.inv}` }]) } });
+    if (!os.length) return void say('актуальных заказов нет 👌');
+    const btn = (o, i) => `${i + 1}. ${ST[o.status].split(' ')[0]} ${o.title.split(' ')[0]} ${o.size} · ${o.way === 'pochta' ? 'почта' : 'сдэк'} · до ${dayW(dl(o))}${dl(o) < Date.now() ? ' ❗' : ''}`;
+    return void say(`<b>актуально: ${os.length}</b>\n\n🆕 новый · 🟡 футболка заказана · 🖨 в печати`, { reply_markup: { inline_keyboard:
+      os.slice(0, 30).map((o, i) => [{ text: btn(o, i), callback_data: `open:${o.inv}` }]) } });
   }
   if (t === '/sent') {
     const os = (await allOrders()).filter(o => o.status === 'sent').sort((a, b) => (b.sentAt || 0) - (a.sentAt || 0)).slice(0, 15);
@@ -292,7 +291,7 @@ exports.handler = async (ev, ctx) => {
     if (q.a === 'setup') { // один раз: привязать вебхук бота к этой функции
       const url = env.TG_API ? env.TG_API.replace(/\/$/, '') + '/hook' : `https://functions.yandexcloud.net/${ctx.functionName}?a=tg`; // Telegram не достаёт до облака напрямую → через мостик
       const r = await tg('setWebhook', { url, secret_token: env.TG_SECRET, allowed_updates: ['message', 'callback_query'] });
-      await tg('setMyCommands', { commands: [{ command: 'orders', description: 'что ещё не отправлено' }, { command: 'sent', description: 'отправленные' }, { command: 'month', description: 'итоги месяца' }, { command: 'all', description: 'последние заказы' }] });
+      await tg('setMyCommands', { commands: [{ command: 'orders', description: 'актуальные заказы' }, { command: 'sent', description: 'отправленные' }, { command: 'month', description: 'итоги месяца' }, { command: 'all', description: 'последние заказы' }] });
       return ok({ webhook: r.ok ? 'ок' : r.description });
     }
     return bad('?');
