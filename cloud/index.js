@@ -86,21 +86,31 @@ const say = (text, extra = {}) => tg('sendMessage', { chat_id: env.OWNER_ID, tex
 const ST = { pending: '⚪ ждёт оплаты', paid: '🟢 оплачен', printing: '🖨 печатается', sent: '📦 отправлен', exchange: '🔁 обмен', defect: '⚠️ брак', cancel: '✖️ отменён' };
 const OPEN = ['paid', 'printing', 'exchange', 'defect'];
 
+const dayW = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Europe/Moscow' }).replace('.', '');
 function card(o) {
-  const deadline = o.paidAt ? day(o.paidAt + SEND_DAYS * 864e5) : '-';
-  const cost = o.shipRaw ? ` (${o.way === 'pochta' ? 'Почте' : 'СДЭК'} ~${rub(o.shipRaw)})` : '';
-  const lines = [
-    `<b>${ST[o.status] || o.status} · заказ ${o.inv} · ${rub(o.sum)}</b>`,
-    `${esc(o.title)}, <b>${esc(o.size)}</b>`,
-    o.way === 'pochta' ? `Почта России, ${esc(o.index)}, ${esc(o.addr)}` : `СДЭК, ${esc(o.reg)}, ${esc(o.addr)}`,
-    `${esc(o.name)}, ${esc(o.phone)}, ${esc(o.email)}`,
-    `доставка ${rub(o.ship)}${cost}`,
-    `заказан ${o.paidAt ? day(o.paidAt) : day(o.created)} · отправить до ${deadline}`,
+  const paid = o.paidAt || o.created, dl = paid + SEND_DAYS * 864e5;
+  const left = Math.ceil((dl - Date.now()) / 864e5);
+  const c = (v) => `<code>${esc(v)}</code>`; // нажал — скопировалось
+  const L = [
+    `${(ST[o.status] || o.status).replace(/^(\S+) (.*)$/, (m, e, w) => `${e} <b>${w[0].toUpperCase() + w.slice(1)}</b>`)} · ${rub(o.sum)}`,
+    `заказ №${o.inv} · ${dayW(paid)}`,
+    '',
+    `👕 <b>${esc(o.title)} · ${esc(o.size)}</b>`,
+    '',
+    `📦 <b>${o.way === 'pochta' ? 'Почта России' : 'СДЭК'}</b>`,
+    o.way === 'pochta' ? `${c(o.index)}, ${c(o.addr)}` : `${esc(o.reg)}\n${c(o.addr)}`,
+    '',
+    `👤 <b>Покупатель</b>`,
+    c(o.name), c(o.phone), esc(o.email),
+    '',
+    `💰 футболка ${rub(o.price || o.sum - o.ship)} + доставка ${rub(o.ship)}`,
+    o.shipRaw ? `   ${o.way === 'pochta' ? 'Почта' : 'СДЭК'} возьмёт с тебя ~${rub(o.shipRaw)}` : '',
   ];
-  if (o.comment) lines.push(`💬 ${esc(o.comment)}`);
-  if (o.track) lines.push(`трек: <code>${esc(o.track)}</code>`);
-  if (o.note) lines.push(`📝 ${esc(o.note)}`);
-  return lines.join('\n');
+  if (o.comment) L.push('', `💬 ${esc(o.comment)}`);
+  if (o.track) L.push('', `трек: ${c(o.track)}`);
+  else if (OPEN.includes(o.status)) L.push('', `⏳ отправить до ${dayW(dl)}` + (left > 0 ? ` (ещё ${left} дн.)` : ' — срок вышел!'));
+  if (o.note) L.push('', `📝 ${esc(o.note)}`);
+  return L.filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n').replace(/\n\n+$/,'');
 }
 function kb(o) {
   const b = [];
