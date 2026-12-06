@@ -1,49 +1,245 @@
-// toky: функция Яндекс Облака (Node.js 18+).
-// 1) GET  ?a=pochta&to=<индекс>            → цена Почты России до отделения покупателя
-// 2) POST ?a=pay  {id,size,ship,reg|index} → сумма считается ЗДЕСЬ, подпись Robokassa
-// Пароль Robokassa: переменная окружения ROBO_PASS1 (в консоли, не в коде).
+// toky: функция Яндекс Облака (Node.js 18+). Секреты только в переменных окружения функции:
+//   ROBO_PASS1, ROBO_PASS2  пароли Robokassa (#1 подпись оплаты, #2 проверка уведомления об оплате)
+//   BOT_TOKEN               токен Telegram-бота
+//   OWNER_ID                твой id в Telegram (бот подскажет его на /start)
+//   TG_SECRET               любая строка, защищает вебхук бота
+//   BUCKET                  имя бакета Object Storage для заказов
+//   ROBO_TEST=1             тестовый режим Robokassa (по желанию)
+// Функции назначен сервисный аккаунт с ролью storage.editor.
+//
+// Маршруты (?a=...):
+//   pochta  GET  ?to=<индекс>         цена Почты до покупателя
+//   pay     POST {id,size,ship,reg,index,name,phone,email,addr,comment} → заказ (ждёт оплаты) + подпись
+//   result  POST от Robokassa (ResultURL) → заказ оплачен → сообщение в бот
+//   tg      POST вебхук Telegram
+//   cron    по таймеру раз в день → напоминание о заказах, которые долго не отправлены
 const crypto = require('crypto');
 
 const LOGIN = 'toky';
-const FROM_INDEX = process.env.FROM_INDEX || '115211';   // индекс отделения, откуда отправляем
-const PRICES = { nino: 2490, miku: 2490, itsuki: 2490 };   // цены = как на сайте
+const FROM_INDEX = process.env.FROM_INDEX || '115211';
+const PRICES = { nino: ['Нино Накано', 2490], miku: ['Мику Накано', 2490], itsuki: ['Ицуки Накано', 2490] };
 const SIZES = ['S', 'M', 'L', 'XL'];
 const ZONE = { msk: 290, mo: 350, spb: 350, c: 420, s: 490, k: 550, u: 550, n: 550, kr: 550, kg: 750, sib: 750, dv: 1300 };
-const REG = require('./regions.json');                     // [["Москва","msk"], ...] как на сайте
-const POCHTA_MARGIN = 1.10;                                // запас 10% к тарифу Почты
-const POCHTA_MIN = 300;
+const REG = require('./regions.json');
+const POCHTA_MARGIN = 1.10, POCHTA_MIN = 300;
+const SEND_DAYS = 7, REMIND_DAYS = 5;
+const EXCHANGE_FEE = 1000;
 
+const env = process.env;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type', 'Content-Type': 'application/json' };
 const ok = (b) => ({ statusCode: 200, headers: cors, body: JSON.stringify(b) });
 const bad = (m, c = 400) => ({ statusCode: c, headers: cors, body: JSON.stringify({ error: m }) });
+const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
+const rub = (n) => Math.round(n).toLocaleString('ru-RU') + ' ₽';
+const esc = (s) => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const day = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'numeric', timeZone: 'Europe/Moscow' });
 
-async function pochta(to) {
+// ---------- доставка ----------
+async function pochtaRaw(from, to) {
   if (!/^\d{6}$/.test(to)) throw new Error('индекс должен быть из 6 цифр');
-  // 4030 = посылка обыкновенная, 500 г, упаковка своя
-  const u = `https://tariff.pochta.ru/v2/calculate/tariff?json&object=4030&from=${FROM_INDEX}&to=${to}&weight=500`;
-  const r = await fetch(u); const j = await r.json();
+  const r = await fetch(`https://tariff.pochta.ru/v2/calculate/tariff?json&object=4030&from=${from}&to=${to}&weight=500`);
+  const j = await r.json();
   if (!j || !j.paynds) throw new Error((j && j.errors && j.errors[0] && j.errors[0].msg) || 'почта не посчитала');
-  const raw = j.paynds / 100;                              // копейки → рубли, с НДС
+  return j.paynds / 100;
+}
+async function pochta(to) {
+  const raw = await pochtaRaw(FROM_INDEX, to);
   return { raw, price: Math.max(POCHTA_MIN, Math.ceil(raw * POCHTA_MARGIN / 10) * 10) };
 }
+const zoneOf = (reg) => { const x = REG.find(r => r[0] === reg); return x ? ZONE[x[1]] : 0; };
 
-exports.handler = async (ev) => {
+// ---------- хранилище заказов (Object Storage, токен сервисного аккаунта функции) ----------
+let TOKEN = '';
+const S3 = () => `https://storage.yandexcloud.net/${env.BUCKET}`;
+const sh = () => ({ 'X-YaCloud-SubjectToken': TOKEN });
+async function sGet(key) { const r = await fetch(`${S3()}/${key}`, { headers: sh() }); if (r.status === 404) return null; if (!r.ok) throw new Error('storage ' + r.status); return r.json(); }
+async function sPut(key, v) { const r = await fetch(`${S3()}/${key}`, { method: 'PUT', headers: { ...sh(), 'Content-Type': 'application/json' }, body: JSON.stringify(v) }); if (!r.ok) throw new Error('storage put ' + r.status); }
+async function sList(prefix) {
+  const keys = []; let token = '';
+  do {
+    const r = await fetch(`${S3()}?list-type=2&prefix=${encodeURIComponent(prefix)}${token ? '&continuation-token=' + encodeURIComponent(token) : ''}`, { headers: sh() });
+    const x = await r.text();
+    for (const m of x.matchAll(/<Key>([^<]+)<\/Key>/g)) keys.push(m[1]);
+    const t = x.match(/<NextContinuationToken>([^<]+)</); token = t ? t[1] : '';
+  } while (token);
+  return keys;
+}
+const oKey = (inv) => `orders/${inv}.json`;
+const getOrder = (inv) => sGet(oKey(inv));
+const putOrder = (o) => sPut(oKey(o.inv), o);
+async function allOrders() { const ks = await sList('orders/'); return (await Promise.all(ks.map(k => sGet(k)))).filter(Boolean); }
+
+// ---------- Telegram ----------
+async function tg(method, p) {
+  const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
+  return r.json();
+}
+const say = (text, extra = {}) => tg('sendMessage', { chat_id: env.OWNER_ID, text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
+
+const ST = { pending: '⚪ ждёт оплаты', paid: '🟢 оплачен', printing: '🖨 печатается', sent: '📦 отправлен', exchange: '🔁 обмен', defect: '⚠️ брак', cancel: '✖️ отменён' };
+const OPEN = ['paid', 'printing', 'exchange', 'defect'];
+
+function card(o) {
+  const deadline = o.paidAt ? day(o.paidAt + SEND_DAYS * 864e5) : '-';
+  const cost = o.shipRaw ? ` (${o.way === 'pochta' ? 'Почте' : 'СДЭК'} ~${rub(o.shipRaw)})` : '';
+  const lines = [
+    `<b>${ST[o.status] || o.status} · заказ ${o.inv} · ${rub(o.sum)}</b>`,
+    `${esc(o.title)}, <b>${esc(o.size)}</b>`,
+    o.way === 'pochta' ? `Почта России, ${esc(o.index)}, ${esc(o.addr)}` : `СДЭК, ${esc(o.reg)}, ${esc(o.addr)}`,
+    `${esc(o.name)}, ${esc(o.phone)}, ${esc(o.email)}`,
+    `доставка ${rub(o.ship)}${cost}`,
+    `заказан ${o.paidAt ? day(o.paidAt) : day(o.created)} · отправить до ${deadline}`,
+  ];
+  if (o.comment) lines.push(`💬 ${esc(o.comment)}`);
+  if (o.track) lines.push(`трек: <code>${esc(o.track)}</code>`);
+  if (o.note) lines.push(`📝 ${esc(o.note)}`);
+  return lines.join('\n');
+}
+function kb(o) {
+  const b = [];
+  if (o.status === 'paid') b.push([{ text: '🖨 В печать', callback_data: `print:${o.inv}` }, { text: '📦 Отправлен', callback_data: `sent:${o.inv}` }]);
+  else if (['printing', 'exchange', 'defect'].includes(o.status)) b.push([{ text: '📦 Отправлен', callback_data: `sent:${o.inv}` }]);
+  if (o.status !== 'cancel') b.push([{ text: '⚠️ Проблема', callback_data: `prob:${o.inv}` }]);
+  return { inline_keyboard: b };
+}
+
+async function returnCost(o) {
   try {
+    if (o.way === 'pochta') return `обратная пересылка Почтой из ${o.index}: ~${rub(await pochtaRaw(o.index, FROM_INDEX))} (при обмене платит покупатель, при браке мы)`;
+    return `обратная пересылка СДЭК из региона «${o.reg}»: ~${rub(zoneOf(o.reg) / 1.12)} (при обмене платит покупатель, при браке мы)`;
+  } catch (e) { return 'обратную пересылку посчитать не вышло: ' + e.message; }
+}
+
+const RULES = {
+  exchange: `обмен: покупатель шлёт футболку обратно за свой счёт (без следов носки и стирки), после получения печатаем новый размер за ${rub(EXCHANGE_FEE)}, отправка новой за наш счёт. срок обращения 14 дней.`,
+  defect: 'брак: переделываем бесплатно или возвращаем деньги, пересылка за наш счёт. попроси фото.',
+  cancel: 'отмена: до печати вернуть всё, после печати за вычетом расходов. деньги возвращаются в кабинете Robokassa.',
+};
+
+async function onUpdate(u) {
+  const msg = u.message, cq = u.callback_query;
+  const from = (msg && msg.from) || (cq && cq.from);
+  if (!from) return;
+  if (!env.OWNER_ID) { if (msg) await tg('sendMessage', { chat_id: msg.chat.id, text: `твой id: ${from.id}\nвставь его в переменную OWNER_ID функции` }); return; }
+  if (String(from.id) !== String(env.OWNER_ID)) return; // чужим не отвечаем
+
+  if (cq) {
+    const [act, inv, arg] = cq.data.split(':');
+    const o = await getOrder(inv);
+    if (!o) { await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'заказ не найден' }); return; }
+    if (act === 'prob') {
+      await tg('answerCallbackQuery', { callback_query_id: cq.id });
+      await say(`заказ ${inv}: что случилось?\n${await returnCost(o)}`, { reply_markup: { inline_keyboard: [
+        [{ text: '🔁 Обмен размера', callback_data: `set:${inv}:exchange` }],
+        [{ text: '⚠️ Брак', callback_data: `set:${inv}:defect` }],
+        [{ text: '✖️ Отмена / возврат денег', callback_data: `set:${inv}:cancel` }],
+      ] } });
+      return;
+    }
+    let answer = '';
+    if (act === 'print') { o.status = 'printing'; answer = 'в печати'; }
+    if (act === 'sent') {
+      await sPut('state.json', { waitTrack: inv });
+      await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'жду трек' });
+      await say(`пришли трек-номер для заказа ${inv} одним сообщением (или «-», если без трека)`);
+      return;
+    }
+    if (act === 'set' && RULES[arg]) { o.status = arg; o.note = RULES[arg]; answer = 'записал'; await say(`заказ ${inv}\n${RULES[arg]}`, { reply_markup: kb(o) }); }
+    await putOrder(o);
+    if (cq.message && act === 'print') await tg('editMessageText', { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: card(o), parse_mode: 'HTML', reply_markup: kb(o) });
+    await tg('answerCallbackQuery', { callback_query_id: cq.id, text: answer });
+    return;
+  }
+
+  const t = (msg.text || '').trim();
+  const state = (await sGet('state.json')) || {};
+  if (state.waitTrack && t && !t.startsWith('/')) {
+    const o = await getOrder(state.waitTrack); await sPut('state.json', {});
+    if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t; delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅'); }
+    return;
+  }
+  if (t === '/start' || t === '/help') return void say('команды:\n/orders — что ещё не отправлено\n/month — итоги месяца\n/all — последние 10 заказов');
+  if (t === '/orders') {
+    const os = (await allOrders()).filter(o => OPEN.includes(o.status)).sort((a, b) => a.paidAt - b.paidAt);
+    if (!os.length) return void say('всё отправлено 👌');
+    for (const o of os) await say(card(o), { reply_markup: kb(o) });
+    return;
+  }
+  if (t === '/all') {
+    const os = (await allOrders()).filter(o => o.status !== 'pending').sort((a, b) => b.paidAt - a.paidAt).slice(0, 10);
+    return void say(os.length ? os.map(o => `${ST[o.status]} ${o.inv} · ${esc(o.title)} ${o.size} · ${day(o.paidAt)}`).join('\n') : 'заказов пока нет');
+  }
+  if (t === '/month') {
+    const msk = (x) => new Date(x + 3 * 36e5), now = msk(Date.now());
+    const os = (await allOrders()).filter(o => o.paidAt && o.status !== 'cancel' && msk(o.paidAt).getUTCMonth() === now.getUTCMonth() && msk(o.paidAt).getUTCFullYear() === now.getUTCFullYear());
+    const sum = os.reduce((a, o) => a + o.sum, 0), ship = os.reduce((a, o) => a + (o.shipRaw || o.ship), 0);
+    return void say(`<b>этот месяц</b>\nзаказов: ${os.length}\nвыручка: ${rub(sum)}\nиз неё на доставку ~${rub(ship)}\nбез доставки: ${rub(sum - ship)}`);
+  }
+}
+
+// ---------- обработчик ----------
+exports.handler = async (ev, ctx) => {
+  try {
+    TOKEN = (ctx && ctx.token && ctx.token.access_token) || '';
     if (ev.httpMethod === 'OPTIONS') return { statusCode: 204, headers: cors, body: '' };
     const q = ev.queryStringParameters || {};
+    const raw = ev.isBase64Encoded ? Buffer.from(ev.body || '', 'base64').toString() : (ev.body || '');
+    const isTimer = ev.messages && ev.messages[0] && String((ev.messages[0].event_metadata || {}).event_type || '').includes('timer');
+
     if (q.a === 'pochta') { const p = await pochta(String(q.to || '')); return ok({ price: p.price }); }
+
     if (q.a === 'pay') {
-      const b = JSON.parse(ev.isBase64Encoded ? Buffer.from(ev.body, 'base64').toString() : ev.body || '{}');
-      const price = PRICES[b.id]; if (!price || !SIZES.includes(b.size)) return bad('нет такого товара');
-      let ship;
-      if (b.ship === 'cdek') { const x = REG.find(r => r[0] === b.reg); if (!x) return bad('нет региона'); ship = ZONE[x[1]]; }
-      else if (b.ship === 'pochta') ship = (await pochta(String(b.index || ''))).price;
+      const b = JSON.parse(raw || '{}');
+      const pr = PRICES[b.id]; if (!pr || !SIZES.includes(b.size)) return bad('нет такого товара');
+      let ship, shipRaw;
+      if (b.ship === 'cdek') { ship = zoneOf(b.reg); if (!ship) return bad('нет региона'); shipRaw = Math.round(ship / 1.12); }
+      else if (b.ship === 'pochta') { const p = await pochta(String(b.index || '')); ship = p.price; shipRaw = p.raw; }
       else return bad('нет доставки');
-      const sum = price + ship;
-      const pass = process.env.ROBO_PASS1; if (!pass) return bad('оплата ещё не настроена', 503);
-      const sig = crypto.createHash('md5').update(`${LOGIN}:${sum}::${pass}`).digest('hex');
-      return ok({ login: LOGIN, sum, ship, sig });
+      if (!env.ROBO_PASS1 || !env.BUCKET) return bad('оплата ещё не настроена', 503);
+      const sum = pr[1] + ship;
+      const inv = Math.floor(Date.now() / 1000) % 1e9; // номер заказа = InvId Robokassa
+      const s = (v, n) => String(v || '').slice(0, n);
+      const o = { inv, status: 'pending', created: Date.now(), id: b.id, title: pr[0], size: b.size, price: pr[1], way: b.ship, reg: s(b.reg, 60), index: s(b.index, 6),
+        addr: s(b.addr, 300), name: s(b.name, 100), phone: s(b.phone, 40), email: s(b.email, 100), comment: s(b.comment, 300), ship, shipRaw, sum };
+      await putOrder(o);
+      const sig = md5(`${LOGIN}:${sum}:${inv}:${env.ROBO_PASS1}`);
+      return ok({ login: LOGIN, sum, ship, inv, sig, test: env.ROBO_TEST === '1' ? 1 : 0 });
+    }
+
+    if (q.a === 'result') { // Robokassa ResultURL (метод POST)
+      const p = Object.fromEntries(new URLSearchParams(raw || '').entries());
+      const good = env.ROBO_PASS2 && md5(`${p.OutSum}:${p.InvId}:${env.ROBO_PASS2}`).toUpperCase() === String(p.SignatureValue || '').toUpperCase();
+      if (!good) return { statusCode: 400, body: 'bad sign' };
+      const o = await getOrder(p.InvId);
+      if (o && o.status === 'pending') {
+        o.status = 'paid'; o.paidAt = Date.now(); o.paid = Number(p.OutSum);
+        if (Math.abs(o.paid - o.sum) > 0.5) o.note = `⚠️ оплачено ${p.OutSum}, а ждали ${o.sum}`;
+        await putOrder(o);
+        await say(card(o), { reply_markup: kb(o) });
+      } else if (!o) await say(`⚠️ пришла оплата ${esc(p.OutSum)} ₽ по заказу ${esc(p.InvId)}, но заказа нет в базе. проверь в кабинете Robokassa.`);
+      return { statusCode: 200, headers: { 'Content-Type': 'text/plain' }, body: `OK${p.InvId}` };
+    }
+
+    if (q.a === 'tg') {
+      const hs = ev.headers || {};
+      const got = hs['X-Telegram-Bot-Api-Secret-Token'] || hs['x-telegram-bot-api-secret-token'];
+      if (!env.TG_SECRET || got !== env.TG_SECRET) return { statusCode: 403, body: '' };
+      await onUpdate(JSON.parse(raw || '{}'));
+      return { statusCode: 200, body: '' };
+    }
+
+    if (q.a === 'cron' || isTimer) {
+      const late = (await allOrders()).filter(o => OPEN.includes(o.status) && o.paidAt && Date.now() - o.paidAt > REMIND_DAYS * 864e5);
+      if (late.length) await say(`⏰ давно не отправлены (${late.length}):\n` + late.map(o => `${o.inv} · ${esc(o.title)} ${o.size} · оплачен ${day(o.paidAt)}, отправить до ${day(o.paidAt + SEND_DAYS * 864e5)}`).join('\n'));
+      return { statusCode: 200, body: 'ok' };
+    }
+
+    if (q.a === 'setup') { // один раз: привязать вебхук бота к этой функции
+      const url = `https://functions.yandexcloud.net/${ctx.functionName}?a=tg`;
+      const r = await tg('setWebhook', { url, secret_token: env.TG_SECRET, allowed_updates: ['message', 'callback_query'] });
+      await tg('setMyCommands', { commands: [{ command: 'orders', description: 'что ещё не отправлено' }, { command: 'month', description: 'итоги месяца' }, { command: 'all', description: 'последние заказы' }] });
+      return ok({ webhook: r.ok ? 'ок' : r.description });
     }
     return bad('?');
-  } catch (e) { return bad(e.message); }
+  } catch (e) { return bad(e.message, 500); }
 };
