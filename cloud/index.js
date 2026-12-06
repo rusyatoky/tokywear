@@ -123,6 +123,7 @@ function kb(o) {
   else if (o.status === 'tee') b.push([{ text: '🖨 В печать', callback_data: `print:${o.inv}` }, { text: '📦 Отправлен', callback_data: `sent:${o.inv}` }]);
   else if (o.status === 'printing') b.push([{ text: '📦 Отправлен', callback_data: `sent:${o.inv}` }]);
   if (o.status !== 'cancel') b.push([{ text: '⚠️ Проблема', callback_data: `prob:${o.inv}` }]);
+  if (o.status !== 'pending') b.push([{ text: '↩️ Изменить статус', callback_data: `chg:${o.inv}` }]);
   return { inline_keyboard: b };
 }
 
@@ -160,13 +161,28 @@ async function onUpdate(u) {
       ] } });
       return;
     }
+    if (act === 'chg') { // ошибся кнопкой → выбрать любой статус вручную
+      await tg('answerCallbackQuery', { callback_query_id: cq.id });
+      await say(`заказ ${inv} сейчас: ${ST[o.status]}\nкакой поставить?`, { reply_markup: { inline_keyboard:
+        ['paid', 'tee', 'printing', 'sent', 'exchange', 'defect', 'cancel'].filter(k => k !== o.status).map(k => [{ text: ST[k], callback_data: k === 'sent' ? `sent:${inv}` : `st:${inv}:${k}` }]) } });
+      return;
+    }
+    if (act === 'notrack') { await sPut('state.json', {}); await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'ок, не отправлен' }); return; }
     let answer = '';
+    if (act === 'st' && ST[arg] && arg !== 'pending' && arg !== 'sent') {
+      o.status = arg; answer = 'статус изменён';
+      if (OPEN.includes(arg)) { delete o.sentAt; delete o.track; }
+      if (!RULES[arg]) delete o.note; else o.note = RULES[arg];
+      await putOrder(o); await tg('answerCallbackQuery', { callback_query_id: cq.id, text: answer });
+      await say(card(o), { reply_markup: kb(o) });
+      return;
+    }
     if (act === 'print') { o.status = 'printing'; answer = 'в печати'; }
     if (act === 'tee') { o.status = 'tee'; answer = 'футболка заказана'; }
     if (act === 'sent') {
       await sPut('state.json', { waitTrack: inv });
       await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'жду трек' });
-      await say(`пришли трек-номер для заказа ${inv} одним сообщением (или «-», если без трека)`);
+      await say(`пришли трек-номер для заказа ${inv} одним сообщением (или «-», если без трека)`, { reply_markup: { inline_keyboard: [[{ text: '✖️ Нет, ещё не отправлен', callback_data: `notrack:${inv}` }]] } });
       return;
     }
     if (act === 'set' && RULES[arg]) { o.status = arg; o.note = RULES[arg]; answer = 'записал'; await say(`заказ ${inv}\n${RULES[arg]}`, { reply_markup: kb(o) }); }
@@ -178,6 +194,7 @@ async function onUpdate(u) {
 
   const t = (msg.text || '').trim();
   const state = (await sGet('state.json')) || {};
+  if (state.waitTrack && t.startsWith('/')) await sPut('state.json', {}); // ушёл в команду → трек больше не ждём
   if (state.waitTrack && t && !t.startsWith('/')) {
     const o = await getOrder(state.waitTrack); await sPut('state.json', {});
     if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t; delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅'); }
