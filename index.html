@@ -126,7 +126,7 @@ function home(){
 }
 function infoBlocks(){return `<div class="info">
  <div><span class="cap">ткань</span><b>250 г, 100% хлопок</b><p>Плотная, не просвечивает и держит форму. Оверсайз с опущенным плечом.</p></div>
- <div><span class="cap">печать</span><b>DTF, спина и грудь</b><p>Яркие цвета и чёткие края. Стирать наизнанку при 30°, без сушилки, не гладить по принту.</p></div>
+ <div><span class="cap">печать</span><b>DTF, спина и грудь</b><p>Яркие цвета и чёткие края. Стирать наизнанку, гладить с изнанки.</p></div>
  <div><span class="cap">доставка</span><b>СДЭК, ${rub(SHIP)}</b><p>Печатаем под заказ 5–7 дней, потом отправляем в пункт СДЭК. Россия и СНГ.</p></div></div>`}
 let sel={};
 function product(id){
@@ -136,13 +136,13 @@ function product(id){
  <div class="pi"><div class="cap">футболка оверсайз · ${p.no}</div><h1>${p.name}</h1><div class="price">${rub(p.price)}</div>
  <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="cap">размер</span><a class="lnk" href="#" id="sz">таблица размеров</a></div>
  <div class="sizes">${SIZES.map(s=>`<button data-s="${s}" class="${sel[id]==s?'on':''}">${s}</button>`).join('')}</div>
- <div class="note">Рост 185, худощавый: M сидит свободно, но не балахоном. Хочешь мешковато, бери на размер больше.</div>
+ <div class="note">Рост 185, худощавый: M сидит свободно, но не балахоном. Хочешь мешковато, бери на размер больше. Проще всего измерить свою любимую футболку и сравнить с таблицей.</div>
  <button class="btn" id="buy" ${sel[id]?'':'disabled'}>${sel[id]?'заказать · '+sel[id]:'выбери размер'}</button>
  <div class="acc">
  <details><summary>описание</summary><p>${p.txt}</p>${BASE}</details>
  <details id="szd"><summary>размеры</summary><img src="img/toky_razmery.png" alt="таблица размеров" loading="lazy"></details>
- <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>СДЭК до пункта выдачи: ${rub(SHIP)}, Россия и СНГ</li><li>оплата онлайн картой или СБП, чек приходит на почту</li></ul></details>
- <details><summary>уход</summary><p>Первая стирка не раньше чем через сутки. Наизнанку, 30°, без сушилки, не гладить по принту.</p></details>
+ <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>СДЭК до пункта выдачи: ${rub(SHIP)}, Россия и СНГ</li><li>оплата онлайн картой или СБП, чек приходит на почту</li><li>перед печатью напишем и сверим размер</li><li>не подошёл размер: обменяем, <a class="lnk" href="legal.html#ret">как это работает</a></li></ul></details>
+ <details><summary>уход</summary><p>Стирать наизнанку при 30–40°, без отбеливателя. Сушить без сушильной машины. Гладить с изнанки.</p></details>
  </div></div></div>`;
  const g=$('#gal'),d=[...document.querySelectorAll('#dots i')];
  g.onscroll=()=>{const i=Math.round(g.scrollLeft/g.clientWidth);d.forEach((x,j)=>x.classList.toggle('on',i==j))};
