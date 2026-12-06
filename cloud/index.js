@@ -64,6 +64,8 @@ async function sList(prefix) {
   } while (token);
   return keys;
 }
+// ник телеграма из «@nick», «t.me/nick», «nick» → «nick»
+const nick = (v) => String(v || '').trim().replace(/^(https?:\/\/)?(t\.me|telegram\.me)\//i, '').replace(/^@/, '').replace(/[^\w]/g, '').slice(0, 40);
 const oKey = (inv) => `orders/${inv}.json`;
 const getOrder = (inv) => sGet(oKey(inv));
 const putOrder = (o) => sPut(oKey(o.inv), o);
@@ -83,8 +85,9 @@ async function tg(method, p) {
 }
 const say = (text, extra = {}) => tg('sendMessage', { chat_id: env.OWNER_ID, text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
 
-const ST = { pending: '⚪ ждёт оплаты', paid: '🟢 оплачен', printing: '🖨 печатается', sent: '📦 отправлен', exchange: '🔁 обмен', defect: '⚠️ брак', cancel: '✖️ отменён' };
-const OPEN = ['paid', 'printing', 'exchange', 'defect'];
+const ST = { pending: '⚪ ждёт оплаты', paid: '🔴 оплачен, не начат', tee: '🟡 футболка заказана', printing: '🖨 в печати', sent: '📦 отправлен', exchange: '🔁 обмен', defect: '⚠️ брак', cancel: '✖️ отменён' };
+const OPEN = ['paid', 'tee', 'printing', 'exchange', 'defect'];
+const STEP = { paid: 0, exchange: 0, defect: 0, tee: 1, printing: 2 }; // при одинаковом сроке выше тот, где меньше сделано
 
 const dayW = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Europe/Moscow' }).replace('.', '');
 function card(o) {
@@ -102,6 +105,7 @@ function card(o) {
     '',
     `👤 <b>Покупатель</b>`,
     c(o.name), c(o.phone), esc(o.email),
+    o.tg ? `<a href="https://t.me/${o.tg}">@${esc(o.tg)}</a> (нажми, чтобы написать)` : '',
     '',
     `💰 футболка ${rub(o.price || o.sum - o.ship)} + доставка ${rub(o.ship)}`,
     o.shipRaw ? `   ${o.way === 'pochta' ? 'Почта' : 'СДЭК'} возьмёт с тебя ~${rub(o.shipRaw)}` : '',
@@ -114,8 +118,10 @@ function card(o) {
 }
 function kb(o) {
   const b = [];
-  if (o.status === 'paid') b.push([{ text: '🖨 В печать', callback_data: `print:${o.inv}` }, { text: '📦 Отправлен', callback_data: `sent:${o.inv}` }]);
-  else if (['printing', 'exchange', 'defect'].includes(o.status)) b.push([{ text: '📦 Отправлен', callback_data: `sent:${o.inv}` }]);
+  if (o.status === 'paid') b.push([{ text: '🟡 Футболка заказана', callback_data: `tee:${o.inv}` }, { text: '🖨 В печать', callback_data: `print:${o.inv}` }]);
+  if (['paid', 'exchange', 'defect'].includes(o.status)) b.push([{ text: '📦 Отправлен', callback_data: `sent:${o.inv}` }]);
+  else if (o.status === 'tee') b.push([{ text: '🖨 В печать', callback_data: `print:${o.inv}` }, { text: '📦 Отправлен', callback_data: `sent:${o.inv}` }]);
+  else if (o.status === 'printing') b.push([{ text: '📦 Отправлен', callback_data: `sent:${o.inv}` }]);
   if (o.status !== 'cancel') b.push([{ text: '⚠️ Проблема', callback_data: `prob:${o.inv}` }]);
   return { inline_keyboard: b };
 }
@@ -156,6 +162,7 @@ async function onUpdate(u) {
     }
     let answer = '';
     if (act === 'print') { o.status = 'printing'; answer = 'в печати'; }
+    if (act === 'tee') { o.status = 'tee'; answer = 'футболка заказана'; }
     if (act === 'sent') {
       await sPut('state.json', { waitTrack: inv });
       await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'жду трек' });
@@ -164,7 +171,7 @@ async function onUpdate(u) {
     }
     if (act === 'set' && RULES[arg]) { o.status = arg; o.note = RULES[arg]; answer = 'записал'; await say(`заказ ${inv}\n${RULES[arg]}`, { reply_markup: kb(o) }); }
     await putOrder(o);
-    if (cq.message && act === 'print') await tg('editMessageText', { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: card(o), parse_mode: 'HTML', reply_markup: kb(o) });
+    if (cq.message && (act === 'print' || act === 'tee')) await tg('editMessageText', { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: card(o), parse_mode: 'HTML', reply_markup: kb(o) });
     await tg('answerCallbackQuery', { callback_query_id: cq.id, text: answer });
     return;
   }
@@ -176,13 +183,32 @@ async function onUpdate(u) {
     if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t; delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅'); }
     return;
   }
-  if (t === '/start' || t === '/help') return void say('команды:\n/orders — что ещё не отправлено\n/month — итоги месяца\n/all — последние 10 заказов');
+  if (t === '/start' || t === '/help') return void say('команды:\n/orders — что ещё не отправлено\n/sent — отправленные\n/month — итоги месяца\n/all — последние 10 заказов\n\nчтобы найти заказ, просто пришли ник телеграма, телефон, почту, номер заказа или трек');
   if (t === '/orders') {
-    const os = (await allOrders()).filter(o => OPEN.includes(o.status)).sort((a, b) => a.paidAt - b.paidAt);
+    const dl = (o) => (o.paidAt || o.created) + SEND_DAYS * 864e5;
+    const os = (await allOrders()).filter(o => OPEN.includes(o.status)).sort((a, b) => dl(a) - dl(b) || (STEP[a.status] || 0) - (STEP[b.status] || 0));
     if (!os.length) return void say('всё отправлено 👌');
-    const line = (o, i) => `${i + 1}. ${ST[o.status].split(' ')[0]} ${esc(o.title.split(' ')[0])} ${o.size} · ${o.way === 'pochta' ? 'почта' : 'сдэк'} · до ${dayW((o.paidAt || o.created) + SEND_DAYS * 864e5)}`;
-    return void say(`<b>не отправлено: ${os.length}</b>\n\n${os.map(line).join('\n')}\n\nнажми на заказ, чтобы открыть`, { reply_markup: { inline_keyboard:
+    const left = (o) => { const d = Math.ceil((dl(o) - Date.now()) / 864e5); return d > 0 ? `${d} дн.` : '❗срок вышел'; };
+    const line = (o, i) => `${i + 1}. ${ST[o.status].split(' ')[0]} ${esc(o.title.split(' ')[0])} ${o.size} · ${o.way === 'pochta' ? 'почта' : 'сдэк'} · до ${dayW(dl(o))} (${left(o)})`;
+    return void say(`<b>не отправлено: ${os.length}</b>\n\n${os.map(line).join('\n')}\n\n🔴 не начат · 🟡 футболка заказана · 🖨 в печати\nсверху самые срочные. нажми на заказ, чтобы открыть`, { reply_markup: { inline_keyboard:
       os.slice(0, 30).map((o, i) => [{ text: `${i + 1}. ${o.title.split(' ')[0]} ${o.size} №${o.inv}`, callback_data: `open:${o.inv}` }]) } });
+  }
+  if (t === '/sent') {
+    const os = (await allOrders()).filter(o => o.status === 'sent').sort((a, b) => (b.sentAt || 0) - (a.sentAt || 0)).slice(0, 15);
+    if (!os.length) return void say('отправленных пока нет');
+    return void say(`<b>отправлены (последние ${os.length})</b>\n\n` + os.map(o => `📦 ${esc(o.title.split(' ')[0])} ${o.size} · ${esc(o.name)} · ${dayW(o.sentAt || o.paidAt)}` + (o.track ? ` · <code>${esc(o.track)}</code>` : '')).join('\n'),
+      { reply_markup: { inline_keyboard: os.map(o => [{ text: `${o.title.split(' ')[0]} ${o.size} · ${o.name.split(' ')[0]} №${o.inv}`.slice(0, 60), callback_data: `open:${o.inv}` }]) } });
+  }
+  if (t && !t.startsWith('/')) { // поиск: ник, телефон, почта, номер заказа, трек
+    const q = t.toLowerCase().replace(/^@/, '').replace(/^(https?:\/\/)?t\.me\//, ''), dg = q.replace(/\D/g, '');
+    const hit = (o) => (o.tg && o.tg.toLowerCase() === q) || String(o.inv) === q || (o.track && o.track.toLowerCase() === q)
+      || (dg.length >= 7 && String(o.phone || '').replace(/\D/g, '').slice(-10).endsWith(dg.slice(-10)))
+      || (q.length >= 3 && [o.email, o.tg].some(v => String(v || '').toLowerCase().includes(q)));
+    const os = (await allOrders()).filter(o => o.status !== 'pending' && hit(o)).sort((a, b) => b.paidAt - a.paidAt).slice(0, 10);
+    if (!os.length) return void say('ничего не нашёл. ищу по нику телеграма, телефону, почте, номеру заказа или треку');
+    if (os.length === 1) return void say(card(os[0]), { reply_markup: kb(os[0]) });
+    return void say(`нашёл ${os.length}:\n\n` + os.map(o => `${ST[o.status].split(' ')[0]} ${esc(o.title.split(' ')[0])} ${o.size} · ${esc(o.name)} · ${dayW(o.paidAt)}`).join('\n'),
+      { reply_markup: { inline_keyboard: os.map(o => [{ text: `${o.title.split(' ')[0]} ${o.size} · ${o.name.split(' ')[0]} №${o.inv}`.slice(0, 60), callback_data: `open:${o.inv}` }]) } });
   }
   if (t === '/all') {
     const os = (await allOrders()).filter(o => o.status !== 'pending').sort((a, b) => b.paidAt - a.paidAt).slice(0, 10);
@@ -220,7 +246,7 @@ exports.handler = async (ev, ctx) => {
       while (await getOrder(inv)) inv++; // два заказа в одну секунду
       const s = (v, n) => String(v || '').slice(0, n);
       const o = { inv, status: 'pending', created: Date.now(), id: b.id, title: pr[0], size: b.size, price: pr[1], way: b.ship, reg: s(b.reg, 60), index: s(b.index, 6),
-        addr: s(b.addr, 300), name: s(b.name, 100), phone: s(b.phone, 40), email: s(b.email, 100), comment: s(b.comment, 300), ship, shipRaw, sum };
+        addr: s(b.addr, 300), name: s(b.name, 100), phone: s(b.phone, 40), email: s(b.email, 100), tg: nick(b.tg), comment: s(b.comment, 300), ship, shipRaw, sum };
       await putOrder(o);
       // чек самозанятого: что именно продано (название попадает в чек «Мой налог»). ROBO_RECEIPT=0 отключает
       const item = (name, s) => ({ name, quantity: 1, sum: s, payment_method: 'full_payment', payment_object: 'service', tax: 'none' });
@@ -266,7 +292,7 @@ exports.handler = async (ev, ctx) => {
     if (q.a === 'setup') { // один раз: привязать вебхук бота к этой функции
       const url = env.TG_API ? env.TG_API.replace(/\/$/, '') + '/hook' : `https://functions.yandexcloud.net/${ctx.functionName}?a=tg`; // Telegram не достаёт до облака напрямую → через мостик
       const r = await tg('setWebhook', { url, secret_token: env.TG_SECRET, allowed_updates: ['message', 'callback_query'] });
-      await tg('setMyCommands', { commands: [{ command: 'orders', description: 'что ещё не отправлено' }, { command: 'month', description: 'итоги месяца' }, { command: 'all', description: 'последние заказы' }] });
+      await tg('setMyCommands', { commands: [{ command: 'orders', description: 'что ещё не отправлено' }, { command: 'sent', description: 'отправленные' }, { command: 'month', description: 'итоги месяца' }, { command: 'all', description: 'последние заказы' }] });
       return ok({ webhook: r.ok ? 'ок' : r.description });
     }
     return bad('?');

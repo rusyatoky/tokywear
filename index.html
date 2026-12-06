@@ -190,7 +190,8 @@ function order(id,size){
   <label><span class="cap">адрес: город, улица, дом, квартира</span><textarea name="paddr" rows="2" placeholder="новосибирск, ул. ..."></textarea></label>
  </div>
  <div class="note" style="margin-top:8px">Другая страна (Беларусь, Казахстан, Киргизия и др.): напиши нам на ${ORDER_MAIL}, посчитаем доставку.</div>
- <label><span class="cap">телеграм или комментарий</span><input name="comment" placeholder="необязательно"></label>
+ <label><span class="cap">телеграм, если удобно писать туда</span><input name="tg" placeholder="@ник, необязательно" autocomplete="off"></label>
+ <label><span class="cap">комментарий</span><input name="comment" placeholder="необязательно"></label>
  <div class="tot"><div><span>футболка</span><span>${rub(p.price)}</span></div><div><span id="shn">доставка сдэк</span><span id="shp">выбери регион</span></div>
  <div class="all"><span>к оплате</span><span id="tot">${rub(p.price)}</span></div></div>
  <button class="btn" id="go">перейти к оплате</button>
@@ -212,7 +213,7 @@ function order(id,size){
   if(way=='cdek'&&(!o.reg||!o.addr.trim())){toast('выбери регион и пункт сдэк');return}
   if(way=='pochta'&&(!ship||!o.paddr.trim())){toast('введи индекс и адрес');return}
   const btn=$('#go');btn.disabled=true;btn.textContent='секунду…';
-  let pay;try{const r=await fetch(API+'?a=pay',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({id:p.id,size,ship:way,reg:o.reg,index:o.index,addr:way=='cdek'?o.addr:o.paddr,name:o.name,phone:o.phone,email:o.email,comment:o.comment})});pay=await r.json()}catch(_){pay={error:'нет связи'}}
+  let pay;try{const r=await fetch(API+'?a=pay',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({id:p.id,size,ship:way,reg:o.reg,index:o.index,addr:way=='cdek'?o.addr:o.paddr,name:o.name,phone:o.phone,email:o.email,tg:o.tg,comment:o.comment})});pay=await r.json()}catch(_){pay={error:'нет связи'}}
   if(!pay.sig){btn.disabled=false;btn.textContent='перейти к оплате';toast(pay.error=='оплата ещё не настроена'?'оплата скоро заработает, напиши нам: '+ORDER_MAIL:(pay.error||'ошибка, попробуй ещё раз'));return}
   const f=document.createElement('form');f.method='POST';f.action='https://auth.robokassa.ru/Merchant/Index.aspx';
   const v={MerchantLogin:pay.login,OutSum:pay.sum,InvId:pay.inv,Description:`Изготовление футболки ${p.name} ${size} по заказу`.slice(0,100),SignatureValue:pay.sig,Email:o.email,Culture:'ru'};
