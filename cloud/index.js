@@ -111,6 +111,7 @@ function card(o) {
     o.shipRaw ? `   ${o.way === 'pochta' ? 'Почта' : 'СДЭК'} возьмёт с тебя ~${rub(o.shipRaw)}` : '',
   ];
   if (o.comment) L.push('', `💬 ${esc(o.comment)}`);
+  if (o.src) L.push('', `📈 пришёл из: ${esc(o.src)}`);
   if (o.track) L.push('', `трек: ${c(o.track)}`);
   else if (OPEN.includes(o.status)) L.push('', `⏳ отправить до ${dayW(dl)}` + (left > 0 ? ` (ещё ${left} дн.)` : ' — срок вышел!'));
   if (o.note) L.push('', `📝 ${esc(o.note)}`);
@@ -234,7 +235,9 @@ async function onUpdate(u) {
     const msk = (x) => new Date(x + 3 * 36e5), now = msk(Date.now());
     const os = (await allOrders()).filter(o => o.paidAt && o.status !== 'cancel' && msk(o.paidAt).getUTCMonth() === now.getUTCMonth() && msk(o.paidAt).getUTCFullYear() === now.getUTCFullYear());
     const sum = os.reduce((a, o) => a + (o.paid || o.sum), 0), ship = os.reduce((a, o) => a + (o.shipRaw || o.ship), 0);
-    return void say(`<b>этот месяц</b>\nзаказов: ${os.length}\nвыручка: ${rub(sum)}\nиз неё на доставку ~${rub(ship)}\nбез доставки: ${rub(sum - ship)}`);
+    const by = {}; os.forEach(o => { const k = o.src || 'неизвестно'; by[k] = (by[k] || 0) + 1; });
+    const src = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)}: ${n}`).join('\n');
+    return void say(`<b>этот месяц</b>\nзаказов: ${os.length}\nвыручка: ${rub(sum)}\nиз неё на доставку ~${rub(ship)}\nбез доставки: ${rub(sum - ship)}` + (src ? `\n\n<b>откуда пришли</b>\n${src}` : ''));
   }
 }
 
@@ -262,7 +265,7 @@ exports.handler = async (ev, ctx) => {
       while (await getOrder(inv)) inv++; // два заказа в одну секунду
       const s = (v, n) => String(v || '').slice(0, n);
       const o = { inv, status: 'pending', created: Date.now(), id: b.id, title: pr[0], size: b.size, price: pr[1], way: b.ship, reg: s(b.reg, 60), index: s(b.index, 6),
-        addr: s(b.addr, 300), name: s(b.name, 100), phone: s(b.phone, 40), email: s(b.email, 100), tg: nick(b.tg), comment: s(b.comment, 300), ship, shipRaw, sum };
+        addr: s(b.addr, 300), name: s(b.name, 100), phone: s(b.phone, 40), email: s(b.email, 100), tg: nick(b.tg), src: s(b.src, 20) || 'напрямую', comment: s(b.comment, 300), ship, shipRaw, sum };
       await putOrder(o);
       // чек самозанятого: что именно продано (название попадает в чек «Мой налог»). ROBO_RECEIPT=0 отключает
       const item = (name, s) => ({ name, quantity: 1, sum: s, payment_method: 'full_payment', payment_object: 'service', tax: 'none' });
