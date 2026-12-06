@@ -123,7 +123,7 @@ function kb(o) {
   else if (o.status === 'tee') b.push([{ text: '🖨 В печать', callback_data: `print:${o.inv}` }, { text: '📦 Отправлен', callback_data: `sent:${o.inv}` }]);
   else if (o.status === 'printing') b.push([{ text: '📦 Отправлен', callback_data: `sent:${o.inv}` }]);
   if (o.status !== 'cancel') b.push([{ text: '⚠️ Проблема', callback_data: `prob:${o.inv}` }]);
-  if (o.status !== 'pending') b.push([{ text: '↩️ Изменить статус', callback_data: `chg:${o.inv}` }]);
+  if (!['pending', 'paid'].includes(o.status)) b.push([{ text: '↩️ Изменить статус', callback_data: `chg:${o.inv}` }]);
   return { inline_keyboard: b };
 }
 
