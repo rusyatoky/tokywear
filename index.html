@@ -210,11 +210,23 @@ function order(id,size){
  $('#f').onsubmit=async e=>{e.preventDefault();
   const o=Object.fromEntries(new FormData(e.target));
   if(way=='cdek'&&o.reg&&!ship){toast('в этот регион только почтой россии');return}
-  const full=a=>(a=a.trim()).length>=10&&/\d/.test(a)&&/[а-яёa-z]{3,}.*[\s,].*[а-яёa-z]{3,}/i.test(a); // город + улица + номер дома
+  const T=v=>String(v||'').replace(/\s+/g,' ').trim(); for(const k in o)o[k]=T(o[k]);
+  const W=a=>(a.match(/[а-яёa-z]{3,}/gi)||[]).length, D=a=>/\d/.test(a);
+  const nm=o.name.split(' ').filter(w=>/[а-яёa-z]{2,}/i.test(w));
+  if(nm.length<2){toast('напиши имя и фамилию: по ним выдадут посылку');return}
+  let ph=o.phone.replace(/\D/g,''); if(ph.length==10&&ph[0]=='9')ph='7'+ph; if(ph.length==11&&ph[0]=='8')ph='7'+ph.slice(1);
+  if(!(ph.length==11&&ph[0]=='7'&&ph[1]=='9')){toast('проверь телефон: нужен мобильный, например +7 916 123-45-67');return}
+  o.phone='+'+ph;
+  o.email=o.email.replace(/\s/g,'').toLowerCase();
+  if(!/^[^@]+@[^@]+\.[a-zа-я]{2,}$/i.test(o.email)){toast('проверь почту: на неё придёт чек');return}
+  const fix={'gmial.com':'gmail.com','gmai.com':'gmail.com','gmail.co':'gmail.com','gmail.ru':'gmail.com','gamil.com':'gmail.com','gmail.cm':'gmail.com','mail.ri':'mail.ru','mail.r':'mail.ru','maill.ru':'mail.ru','mali.ru':'mail.ru','yandex.r':'yandex.ru','yandeks.ru':'yandex.ru','yadex.ru':'yandex.ru','yndex.ru':'yandex.ru','inbox.r':'inbox.ru','bk.r':'bk.ru','icloud.co':'icloud.com','iclod.com':'icloud.com'};
+  const dom=o.email.split('@')[1];
+  if(fix[dom]&&e.target.dataset.warned!=o.email){e.target.dataset.warned=o.email;toast(`может, ${o.email.split('@')[0]}@${fix[dom]}? если всё верно, нажми ещё раз`);return}
+  const city=/^(Москва|Санкт-Петербург|Севастополь)$/.test(o.reg); // в городах федерального значения город можно не писать
   if(way=='cdek'&&!o.reg){toast('выбери регион');return}
-  if(way=='cdek'&&!full(o.addr)){toast('напиши адрес пункта сдэк полностью: город, улица, дом');return}
-  if(way=='pochta'&&!ship){toast('введи индекс');return}
-  if(way=='pochta'&&!full(o.paddr)){toast('напиши адрес полностью: город, улица, дом, квартира');return}
+  if(way=='cdek'&&!(/^[a-z]{2,4}\d{1,6}$/i.test(o.addr)||(D(o.addr)&&W(o.addr)>=(city?1:2)))){toast(city?'напиши адрес пункта сдэк: улица и дом':'напиши адрес пункта сдэк полностью: город, улица, дом');return}
+  if(way=='pochta'&&!ship){toast(o.index.length<6?'проверь индекс: в нём 6 цифр':'индекс не нашёлся, проверь его');return}
+  if(way=='pochta'&&!(D(o.paddr)&&W(o.paddr)>=1)){toast('напиши адрес полностью: город, улица, дом, квартира');return}
   const btn=$('#go');btn.disabled=true;btn.textContent='секунду…';
   let pay;try{const r=await fetch(API+'?a=pay',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({id:p.id,size,ship:way,reg:o.reg,index:o.index,addr:way=='cdek'?o.addr:o.paddr,name:o.name,phone:o.phone,email:o.email,tg:o.tg,comment:o.comment})});pay=await r.json()}catch(_){pay={error:'нет связи'}}
   if(!pay.sig){btn.disabled=false;btn.textContent='перейти к оплате';toast(pay.error=='оплата ещё не настроена'?'оплата скоро заработает, напиши нам: '+ORDER_MAIL:(pay.error||'ошибка, попробуй ещё раз'));return}
@@ -226,7 +238,7 @@ function order(id,size){
   document.body.appendChild(f);f.submit();};
 }
 function info(){app.innerHTML=`<section class="hero"><div class="cap">как всё устроено</div><h1>доставка<br><span>и оплата</span></h1></section>${infoBlocks()}`}
-function toast(t){const x=$('#toast');x.textContent=t;x.style.display='block';setTimeout(()=>x.style.display='none',2500)}
+function toast(t){const x=$('#toast');x.textContent=t;x.style.display='block';setTimeout(()=>x.style.display='none',4000)}
 const hist=[];
 function goBack(){if(hist.length>1)history.back();else location.hash='#/'}
 function route(){const h=location.hash.slice(2).split('/');scrollTo(0,0);
