@@ -19,14 +19,14 @@ const LOGIN = 'toky';
 const FROM_INDEX = process.env.FROM_INDEX || '115211';
 const PRICES = { nino: ['Нино Накано', 2490], miku: ['Мику Накано', 2490], itsuki: ['Ицуки Накано', 2490] };
 const SIZES = ['S', 'M', 'L', 'XL'];
-const ZONE = { msk: 290, mo: 350, spb: 350, c: 420, s: 490, k: 550, u: 550, n: 550, kr: 550, kg: 750, sib: 750, dv: 1300 };
+const ZONE = {msk:  290,  mo:  350,  spb:  350,  c:  420,  s:  490,  k:  550,  u:  550,  n:  550,  kr:  690,  kg:  890,  sib:  750,  irk:  990,  dv:  1100,  far:  0};
 const REG = require('./regions.json');
 const POCHTA_MARGIN = 1.10, POCHTA_MIN = 300;
 const SEND_DAYS = 7, REMIND_DAYS = 5;
 const EXCHANGE_FEE = 1000;
 
 const env = process.env;
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type', 'Content-Type': 'application/json' };
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type', 'Content-Type': 'application/json; charset=utf-8' };
 const ok = (b) => ({ statusCode: 200, headers: cors, body: JSON.stringify(b) });
 const bad = (m, c = 400) => ({ statusCode: c, headers: cors, body: JSON.stringify({ error: m }) });
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
@@ -71,8 +71,15 @@ async function allOrders() { const ks = await sList('orders/'); return (await Pr
 
 // ---------- Telegram ----------
 async function tg(method, p) {
-  const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
-  return r.json();
+  const base = (env.TG_API || 'https://api.telegram.org').replace(/\/$/, '');
+  let last;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(`${base}/bot${env.BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p), signal: AbortSignal.timeout(8000) });
+      return r.json();
+    } catch (e) { last = e; await new Promise(z => setTimeout(z, 700)); }
+  }
+  const c = last && last.cause; throw new Error('telegram: ' + (last && last.message) + (c ? ' / ' + (c.code || c.message) : ''));
 }
 const say = (text, extra = {}) => tg('sendMessage', { chat_id: env.OWNER_ID, text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
 
@@ -192,7 +199,7 @@ exports.handler = async (ev, ctx) => {
       const b = JSON.parse(raw || '{}');
       const pr = PRICES[b.id]; if (!pr || !SIZES.includes(b.size)) return bad('нет такого товара');
       let ship, shipRaw;
-      if (b.ship === 'cdek') { ship = zoneOf(b.reg); if (!ship) return bad('нет региона'); shipRaw = Math.round(ship / 1.12); }
+      if (b.ship === 'cdek') { ship = zoneOf(b.reg); if (!ship) return bad('в этот регион только почтой россии'); shipRaw = Math.round(ship / 1.12); }
       else if (b.ship === 'pochta') { const p = await pochta(String(b.index || '')); ship = p.price; shipRaw = p.raw; }
       else return bad('нет доставки');
       if (!env.ROBO_PASS1 || !env.BUCKET) return bad('оплата ещё не настроена', 503);
@@ -234,6 +241,12 @@ exports.handler = async (ev, ctx) => {
       return { statusCode: 200, body: 'ok' };
     }
 
+    if (q.a === 'probe') { // проверка, какие сервисы видны из облака
+      const hosts = ['https://api.telegram.org', 'https://cloudflare.com', 'https://workers.dev', 'https://deno.com', 'https://vercel.com', 'https://api.vk.com/method/utils.getServerTime', 'https://platform-api.max.ru', 'https://ya.ru'];
+      const res = {};
+      await Promise.all(hosts.map(async h => { const t = Date.now(); try { const r = await fetch(h, { signal: AbortSignal.timeout(6000) }); res[h] = r.status + ' за ' + (Date.now() - t) + ' мс'; } catch (e) { res[h] = 'нет: ' + (e.cause ? (e.cause.code || e.cause.message) : e.message); } }));
+      return ok(res);
+    }
     if (q.a === 'setup') { // один раз: привязать вебхук бота к этой функции
       const url = `https://functions.yandexcloud.net/${ctx.functionName}?a=tg`;
       const r = await tg('setWebhook', { url, secret_token: env.TG_SECRET, allowed_updates: ['message', 'callback_query'] });
@@ -241,5 +254,5 @@ exports.handler = async (ev, ctx) => {
       return ok({ webhook: r.ok ? 'ок' : r.description });
     }
     return bad('?');
-  } catch (e) { return bad(e.message, 500); }
+  } catch (e) { const c = e.cause; return bad(e.message + (c ? ' / ' + (c.code || c.message) : ''), 500); }
 };
