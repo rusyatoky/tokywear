@@ -74,6 +74,13 @@ main{flex:1;width:100%;max-width:1200px;margin:0 auto}
 .sum{display:flex;gap:14px;align-items:center;border:1px solid var(--l);padding:10px;margin-bottom:22px}
 .sum img{width:64px;height:80px;object-fit:cover}
 .sum b{display:block}
+.conf{border:1px solid var(--l);margin-bottom:22px}
+.conf .im{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--l)}
+.conf .im img{width:100%;aspect-ratio:4/5;object-fit:contain;background:#0b0b0b;display:block}
+.conf dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;padding:14px;font-size:14px}
+.conf dt{color:var(--g)}.conf dd{margin:0;font-weight:600}
+.chk{display:flex;gap:12px;align-items:flex-start;border-top:1px solid var(--l);padding:14px;margin:0;font-size:14px;line-height:1.45;cursor:pointer}
+.chk input{width:22px;height:22px;flex:0 0 22px;margin:0;accent-color:var(--r);padding:0}
 label{display:block;margin-top:16px}
 label span{display:block;margin-bottom:7px}
 input,textarea,select{width:100%;background:#1a1918;border:1.5px solid var(--l);color:var(--w);font:inherit;font-size:16px;padding:13px 12px;border-radius:0;outline:none}
@@ -141,7 +148,7 @@ function product(id){
  <div class="acc">
  <details><summary>описание</summary><p>${p.txt}</p>${BASE}</details>
  <details id="szd"><summary>размеры</summary><img src="img/toky_razmery.png" alt="таблица размеров" loading="lazy"></details>
- <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>СДЭК до пункта выдачи: ${rub(SHIP)}, Россия и СНГ</li><li>оплата онлайн картой или СБП, чек приходит на почту</li><li>перед печатью напишем и сверим размер</li><li>не подошёл размер: обменяем, <a class="lnk" href="legal.html#ret">как это работает</a></li></ul></details>
+ <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>СДЭК до пункта выдачи: ${rub(SHIP)}, Россия и СНГ</li><li>оплата онлайн картой или СБП, чек приходит на почту</li><li>не подошёл размер: обменяем, <a class="lnk" href="legal.html#ret">как это работает</a></li></ul></details>
  <details><summary>уход</summary><p>Стирать наизнанку при 30–40°, без отбеливателя. Сушить без сушильной машины. Гладить с изнанки.</p></details>
  </div></div></div>`;
  const g=$('#gal'),d=[...document.querySelectorAll('#dots i')];
@@ -150,10 +157,18 @@ function product(id){
  $('#sz').onclick=e=>{e.preventDefault();const x=$('#szd');x.open=true;x.scrollIntoView({behavior:'smooth'})};
  $('#buy').onclick=()=>location.hash=`#/order/${id}/${sel[id]}`;
 }
+const MEAS={S:{ru:46,ch:55,ln:70,sh:53},M:{ru:48,ch:60,ln:73,sh:56},L:{ru:50,ch:63,ln:75,sh:59},XL:{ru:52,ch:68,ln:79,sh:64}};
 function order(id,size){
  const p=P.find(x=>x.id==id); if(!p||!SIZES.includes(size)) return home();
- app.innerHTML=`<form class="of" id="f"><h1>оформление</h1>
- <div class="sum"><img src="${p.img[0]}" alt=""><div><b>${p.name}</b><span class="cap">размер ${size} · ${rub(p.price)}</span></div></div>
+ const m=MEAS[size];
+ app.innerHTML=`<form class="of" id="f"><h1>проверь заказ</h1>
+ <div class="conf"><div class="im">${p.img.map(s=>`<img src="${s}" alt="${p.name}">`).join('')}</div>
+ <dl><dt>вещь</dt><dd>оверсайз-футболка, чёрная, 250 г, 100% хлопок</dd>
+ <dt>принт</dt><dd>${p.name}: спина и грудь</dd>
+ <dt>размер</dt><dd>${size} (RU ${m.ru}): грудь ${m.ch} см, длина ${m.ln} см, плечи ${m.sh} см</dd>
+ <dt>цена</dt><dd>${rub(p.price)}</dd></dl>
+ <label class="chk"><input type="checkbox" name="ok" required><span>Размер проверил, всё верно. Понимаю, что футболка печатается под мой заказ.</span></label></div>
+ <div style="margin-top:30px;font-weight:800;font-size:16px">куда отправить</div>
  <label><span class="cap">имя</span><input name="name" required autocomplete="name"></label>
  <label><span class="cap">телефон</span><input name="phone" type="tel" required autocomplete="tel" placeholder="+7"></label>
  <label><span class="cap">почта для чека</span><input name="email" type="email" required autocomplete="email"></label>
@@ -162,14 +177,14 @@ function order(id,size){
  <div class="tot"><div><span>футболка</span><span>${rub(p.price)}</span></div><div><span>доставка сдэк</span><span>${rub(SHIP)}</span></div>
  <div class="all"><span>итого</span><span>${rub(p.price+SHIP)}</span></div></div>
  <button class="btn">перейти к оплате</button>
- <div class="note">Нажимая кнопку, ты принимаешь <a href="legal.html#offer" style="text-decoration:underline">оферту</a> и соглашаешься с <a href="legal.html#privacy" style="text-decoration:underline">обработкой данных</a>. Футболка изготавливается под твой заказ после оплаты.</div></form>`;
+ <div class="note">Нажимая кнопку, ты принимаешь <a href="legal.html#offer" style="text-decoration:underline">оферту</a> и соглашаешься с <a href="legal.html#privacy" style="text-decoration:underline">обработкой данных</a>. Печатаем после оплаты, 5–7 дней.</div></form>`;
  $('#f').onsubmit=async e=>{e.preventDefault();
   const o=Object.fromEntries(new FormData(e.target)),sum=p.price+SHIP,sig=PAY.sig[sum];
   if(!sig){toast('оплата скоро заработает, напиши нам: '+ORDER_MAIL);return}
   const btn=e.target.querySelector('button');btn.disabled=true;btn.textContent='секунду…';
   const no='T'+Date.now().toString(36).toUpperCase();
   try{await fetch('https://formsubmit.co/ajax/'+ORDER_MAIL,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
-   body:JSON.stringify({_subject:'заказ '+no+': '+p.name+' '+size,заказ:no,товар:p.name,размер:size,сумма:sum,имя:o.name,телефон:o.phone,почта:o.email,сдэк:o.addr,комментарий:o.comment||'-'})})}catch(_){}
+   body:JSON.stringify({_subject:'заказ '+no+': '+p.name+' '+size,заказ:no,товар:p.name,размер:size+' (подтверждён покупателем)',сумма:sum,имя:o.name,телефон:o.phone,почта:o.email,сдэк:o.addr,комментарий:o.comment||'-'})})}catch(_){}
   const f=document.createElement('form');f.method='POST';f.action='https://auth.robokassa.ru/Merchant/Index.aspx';
   const v={MerchantLogin:PAY.login,OutSum:sum,Description:`${no} ${p.name} ${size}, ${o.name}, ${o.phone}`.slice(0,100),SignatureValue:sig,Email:o.email,Culture:'ru'};
   if(PAY.test)v.IsTest=1;
