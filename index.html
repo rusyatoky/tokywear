@@ -107,9 +107,12 @@ footer img{height:46px}
 </footer>
 <div class="toast" id="toast"></div>
 <script>
-const SHIP=0; // доставка СДЭК оплачивается получателем при получении (до подключения виджета СДЭК)
+// доставка СДЭК по зонам (тарифы СДЭК из Москвы 6.12.2026 с запасом, см. data/), до подключения виджета СДЭК
+const ZONE={"msk": 290, "mo": 350, "spb": 350, "c": 420, "s": 490, "k": 550, "u": 550, "n": 550, "kr": 550, "kg": 750, "sib": 750, "dv": 1300};
+const REG=[["Москва","msk"],["Московская область","mo"],["Санкт-Петербург","spb"],["Ленинградская область","spb"],["Адыгея","s"],["Алтай (Республика)","sib"],["Алтайский край","sib"],["Амурская область","dv"],["Архангельская область","n"],["Астраханская область","s"],["Башкортостан","u"],["Белгородская область","c"],["Брянская область","c"],["Бурятия","sib"],["Владимирская область","c"],["Волгоградская область","s"],["Вологодская область","n"],["Воронежская область","c"],["Дагестан","k"],["Еврейская АО","dv"],["Забайкальский край","sib"],["Ивановская область","c"],["Ингушетия","k"],["Иркутская область","sib"],["Кабардино-Балкария","k"],["Калининградская область","kg"],["Калмыкия","s"],["Калужская область","c"],["Камчатский край","dv"],["Карачаево-Черкесия","k"],["Карелия","n"],["Кемеровская область","sib"],["Кировская область","c"],["Коми","n"],["Костромская область","c"],["Краснодарский край","s"],["Красноярский край","sib"],["Крым и Севастополь","kr"],["Курганская область","u"],["Курская область","c"],["Липецкая область","c"],["Магаданская область","dv"],["Марий Эл","c"],["Мордовия","c"],["Мурманская область","n"],["Ненецкий АО","n"],["Нижегородская область","c"],["Новгородская область","c"],["Новосибирская область","sib"],["Омская область","sib"],["Оренбургская область","u"],["Орловская область","c"],["Пензенская область","c"],["Пермский край","u"],["Приморский край","dv"],["Псковская область","c"],["Ростовская область","c"],["Рязанская область","c"],["Самарская область","c"],["Саратовская область","s"],["Сахалинская область","dv"],["Свердловская область","u"],["Северная Осетия","k"],["Смоленская область","c"],["Ставропольский край","s"],["Тамбовская область","c"],["Татарстан","c"],["Тверская область","c"],["Томская область","sib"],["Тульская область","c"],["Тыва","sib"],["Тюменская область","u"],["Удмуртия","u"],["Ульяновская область","c"],["Хабаровский край","dv"],["Хакасия","sib"],["Ханты-Мансийский АО","u"],["Челябинская область","u"],["Чечня","k"],["Чувашия","c"],["Чукотка","dv"],["Якутия","dv"],["Ямало-Ненецкий АО","u"],["Ярославская область","c"]];
+const shipOf=r=>{const x=REG.find(q=>q[0]==r);return x?ZONE[x[1]]:0};
 // оплата Robokassa: подпись = md5("toky:СУММА::Пароль#1"), считается заранее, сам пароль на сайт не попадает
-const PAY={login:'toky',sig:{/* '2490':'md5(toky:2490::Пароль#1)' */},test:0};
+const PAY={login:'toky',sig:{/* сумма:'md5(toky:сумма::Пароль#1)' для каждой суммы 2490+зона */},test:0};
 const ORDER_MAIL='ggllss@bk.ru'; // куда приходят заказы (formsubmit.co)
 const P=[
  {id:'nino',name:'Нино Накано',no:'02',price:2490,img:['img/nino_back.jpg','img/nino_chest.jpg'],
@@ -134,7 +137,7 @@ function home(){
 function infoBlocks(){return `<div class="info">
  <div><span class="cap">ткань</span><b>250 г, 100% хлопок</b><p>Плотная, не просвечивает и держит форму. Оверсайз с опущенным плечом.</p></div>
  <div><span class="cap">печать</span><b>DTF, спина и грудь</b><p>Яркие цвета и чёткие края. Стирать наизнанку, гладить с изнанки.</p></div>
- <div><span class="cap">доставка</span><b>СДЭК, оплата при получении</b><p>Печатаем под заказ 5–7 дней и отправляем в твой пункт СДЭК. Доставку оплачиваешь в пункте, по России обычно 300–700 ₽. Страны СНГ: напиши нам перед заказом.</p></div></div>`}
+ <div><span class="cap">доставка</span><b>СДЭК, от 290 ₽</b><p>Печатаем под заказ 5–7 дней и отправляем в твой пункт СДЭК. Цена доставки зависит от региона, видна при оформлении. Страны СНГ: напиши нам перед заказом.</p></div></div>`}
 let sel={};
 function product(id){
  const p=P.find(x=>x.id==id); if(!p) return home();
@@ -148,7 +151,7 @@ function product(id){
  <div class="acc">
  <details><summary>описание</summary><p>${p.txt}</p>${BASE}</details>
  <details id="szd"><summary>размеры</summary><img src="img/toky_razmery.png" alt="таблица размеров" loading="lazy"></details>
- <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>доставка СДЭК до пункта выдачи, оплачивается при получении по тарифу СДЭК</li><li>оплата онлайн картой или СБП, чек приходит на почту</li><li>не подошёл размер: обменяем, <a class="lnk" href="legal.html#ret">как это работает</a></li></ul></details>
+ <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>доставка СДЭК до пункта выдачи: от 290 ₽, цена по региону видна при оформлении</li><li>оплата онлайн картой или СБП, чек приходит на почту</li><li>не подошёл размер: обменяем, <a class="lnk" href="legal.html#ret">как это работает</a></li></ul></details>
  <details><summary>уход</summary><p>Стирать наизнанку при 30–40°, без отбеливателя. Сушить без сушильной машины. Гладить с изнанки.</p></details>
  </div></div></div>`;
  const g=$('#gal'),d=[...document.querySelectorAll('#dots i')];
@@ -172,21 +175,25 @@ function order(id,size){
  <label><span class="cap">имя</span><input name="name" required autocomplete="name"></label>
  <label><span class="cap">телефон</span><input name="phone" type="tel" required autocomplete="tel" placeholder="+7"></label>
  <label><span class="cap">почта для чека</span><input name="email" type="email" required autocomplete="email"></label>
+ <label><span class="cap">регион</span><select name="reg" id="reg" required><option value="">выбери регион</option>${REG.map(r=>`<option>${r[0]}</option>`).join('')}</select></label>
+ <div class="note" style="margin-top:8px">Другая страна (Беларусь, Казахстан, Киргизия и др.): напиши нам на ${ORDER_MAIL}, посчитаем доставку.</div>
  <label><span class="cap">город и адрес пункта сдэк</span><textarea name="addr" rows="2" required placeholder="москва, ул. ..."></textarea></label>
  <label><span class="cap">телеграм или комментарий</span><input name="comment" placeholder="необязательно"></label>
- <div class="tot"><div><span>футболка</span><span>${rub(p.price)}</span></div><div><span>доставка сдэк</span><span>при получении</span></div>
- <div class="all"><span>к оплате</span><span>${rub(p.price+SHIP)}</span></div></div>
+ <div class="tot"><div><span>футболка</span><span>${rub(p.price)}</span></div><div><span>доставка сдэк</span><span id="shp">выбери регион</span></div>
+ <div class="all"><span>к оплате</span><span id="tot">${rub(p.price)}</span></div></div>
  <button class="btn">перейти к оплате</button>
  <div class="note">Нажимая кнопку, ты принимаешь <a href="legal.html#offer" style="text-decoration:underline">оферту</a> и соглашаешься с <a href="legal.html#privacy" style="text-decoration:underline">обработкой данных</a>. Печатаем после оплаты, 5–7 дней.</div></form>`;
+ $('#reg').onchange=e=>{const sh=shipOf(e.target.value);$('#shp').textContent=sh?rub(sh):'выбери регион';$('#tot').textContent=rub(p.price+sh)};
  $('#f').onsubmit=async e=>{e.preventDefault();
-  const o=Object.fromEntries(new FormData(e.target)),sum=p.price+SHIP,sig=PAY.sig[sum];
+  const o=Object.fromEntries(new FormData(e.target)),ship=shipOf(o.reg),sum=p.price+ship,sig=PAY.sig[sum];
+  if(!ship){toast('выбери регион');return}
   if(!sig){toast('оплата скоро заработает, напиши нам: '+ORDER_MAIL);return}
   const btn=e.target.querySelector('button');btn.disabled=true;btn.textContent='секунду…';
   const no='T'+Date.now().toString(36).toUpperCase();
   try{await fetch('https://formsubmit.co/ajax/'+ORDER_MAIL,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
-   body:JSON.stringify({_subject:'заказ '+no+': '+p.name+' '+size,заказ:no,товар:p.name,размер:size+' (подтверждён покупателем)',сумма:sum,имя:o.name,телефон:o.phone,почта:o.email,сдэк:o.addr,комментарий:o.comment||'-'})})}catch(_){}
+   body:JSON.stringify({_subject:'заказ '+no+': '+p.name+' '+size,заказ:no,товар:p.name,размер:size+' (подтверждён покупателем)',сумма:sum,доставка:ship,регион:o.reg,имя:o.name,телефон:o.phone,почта:o.email,сдэк:o.addr,комментарий:o.comment||'-'})})}catch(_){}
   const f=document.createElement('form');f.method='POST';f.action='https://auth.robokassa.ru/Merchant/Index.aspx';
-  const v={MerchantLogin:PAY.login,OutSum:sum,Description:`${no} ${p.name} ${size}, ${o.name}, ${o.phone}`.slice(0,100),SignatureValue:sig,Email:o.email,Culture:'ru'};
+  const v={MerchantLogin:PAY.login,OutSum:sum,Description:`${no} ${p.name} ${size}, ${o.reg}, ${o.name}, ${o.phone}`.slice(0,100),SignatureValue:sig,Email:o.email,Culture:'ru'};
   if(PAY.test)v.IsTest=1;
   for(const k in v){const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v[k];f.appendChild(i)}
   document.body.appendChild(f);f.submit();};
