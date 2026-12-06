@@ -144,6 +144,7 @@ async function onUpdate(u) {
     const [act, inv, arg] = cq.data.split(':');
     const o = await getOrder(inv);
     if (!o) { await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'заказ не найден' }); return; }
+    if (act === 'open') { await tg('answerCallbackQuery', { callback_query_id: cq.id }); await say(card(o), { reply_markup: kb(o) }); return; }
     if (act === 'prob') {
       await tg('answerCallbackQuery', { callback_query_id: cq.id });
       await say(`заказ ${inv}: что случилось?\n${await returnCost(o)}`, { reply_markup: { inline_keyboard: [
@@ -179,8 +180,9 @@ async function onUpdate(u) {
   if (t === '/orders') {
     const os = (await allOrders()).filter(o => OPEN.includes(o.status)).sort((a, b) => a.paidAt - b.paidAt);
     if (!os.length) return void say('всё отправлено 👌');
-    for (const o of os) await say(card(o), { reply_markup: kb(o) });
-    return;
+    const line = (o, i) => `${i + 1}. ${ST[o.status].split(' ')[0]} ${esc(o.title.split(' ')[0])} ${o.size} · ${o.way === 'pochta' ? 'почта' : 'сдэк'} · до ${dayW((o.paidAt || o.created) + SEND_DAYS * 864e5)}`;
+    return void say(`<b>не отправлено: ${os.length}</b>\n\n${os.map(line).join('\n')}\n\nнажми на заказ, чтобы открыть`, { reply_markup: { inline_keyboard:
+      os.slice(0, 30).map((o, i) => [{ text: `${i + 1}. ${o.title.split(' ')[0]} ${o.size} №${o.inv}`, callback_data: `open:${o.inv}` }]) } });
   }
   if (t === '/all') {
     const os = (await allOrders()).filter(o => o.status !== 'pending').sort((a, b) => b.paidAt - a.paidAt).slice(0, 10);
