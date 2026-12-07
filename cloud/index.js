@@ -91,10 +91,13 @@ async function reconcile() {
     try { await say(short(o), { reply_markup: more(o) }); o.notified = true; await putOrder(o); } catch (e) {}
   }
   if (!env.ROBO_PASS2 || env.ROBO_TEST === '1') return; // в тестовом режиме Robokassa про заказы не отвечает
-  const pend = os.filter(o => o.status === 'pending').slice(-8); // не больше 8 за раз, чтобы уложиться по времени
+  // каждый неоплаченный заказ проверяем не чаще расписания (10 мин, 30 мин, 2 ч, 12 ч, сутки), чтобы спам-заказы не вытеснили настоящие
+  const GAP = [10, 30, 120, 720, 1440].map(m => m * 6e4);
+  const pend = os.filter(o => o.status === 'pending' && (o.checks || 0) < GAP.length && Date.now() > (o.nextCheck || 0)).slice(0, 15);
   await Promise.all(pend.map(async o => {
     let r; try { r = await roboState(o.inv); } catch (e) { return; }
-    if (r.res === 0 && r.state === 100) await markPaid(o, r.sum ?? o.sum, '⚠️ уведомление от Robokassa не дошло, оплату нашла сверка. проверь в кабинете.');
+    if (!(r.res === 0 && r.state === 100)) { o.checks = (o.checks || 0) + 1; o.nextCheck = Date.now() + (GAP[o.checks] || 0); await putOrder(o).catch(() => {}); return; }
+    await markPaid(o, r.sum ?? o.sum, '⚠️ уведомление от Robokassa не дошло, оплату нашла сверка. проверь в кабинете.');
   }));
 }
 async function markPaid(o, sum, note) {
@@ -246,10 +249,13 @@ async function onUpdate(u) {
       await say(card(o), { reply_markup: kb(o) });
       return;
     }
+    // кнопка со старой карточки: заказ уже ушёл дальше → не откатываем статус
+    const can = { print: ['paid', 'tee'], tee: ['paid'], sent: ['paid', 'tee', 'printing', 'exchange', 'defect'] };
+    if (can[act] && !can[act].includes(o.status)) { await tg('answerCallbackQuery', { callback_query_id: cq.id, text: `уже: ${ST[o.status]}` }); await say(card(o), { reply_markup: kb(o) }); return; }
     if (act === 'print') { o.status = 'printing'; answer = 'в печати'; }
     if (act === 'tee') { o.status = 'tee'; answer = 'футболка заказана'; }
     if (act === 'sent') {
-      await sPut('state.json', { waitTrack: inv });
+      await sPut('state.json', { waitTrack: inv, at: Date.now() });
       await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'жду трек' });
       await say(`пришли трек-номер для заказа ${inv} одним сообщением (или «-», если без трека)`, { reply_markup: { inline_keyboard: [[{ text: '✖️ Нет, ещё не отправлен', callback_data: `notrack:${inv}` }]] } });
       return;
@@ -265,9 +271,11 @@ async function onUpdate(u) {
   if (MENU[t.toLowerCase()]) t = MENU[t.toLowerCase()];
   const state = (await sGet('state.json')) || {};
   if (state.waitTrack && t.startsWith('/')) await sPut('state.json', {}); // ушёл в команду → трек больше не ждём
+  const tt = t.replace(/[\s-]/g, ''), isTrack = t === '-' || /^\d{6,20}$/.test(tt) || /^[A-Z]{2}\d{9}[A-Z]{2}$/i.test(tt); // сдэк: цифры, почта: 14 цифр или RA123456789RU
+  if (state.waitTrack && (!isTrack || Date.now() - (state.at || 0) > 30 * 6e4)) { await sPut('state.json', {}); state.waitTrack = null; } // не трек или прошло 30 мин → это обычное сообщение
   if (state.waitTrack && t && !t.startsWith('/')) {
     const o = await getOrder(state.waitTrack); await sPut('state.json', {});
-    if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t; delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅', { reply_markup: menu }); }
+    if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t.replace(/\s/g, '').toUpperCase(); delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅', { reply_markup: menu }); }
     return;
   }
   if (t === '/start' || t === '/help') return void say('кнопки внизу:\n📋 заказы — что надо сделать\n📦 отправленные\n📊 месяц — итоги\n\nчтобы найти заказ, пришли ник телеграма, телефон, почту, индекс, номер заказа или трек', { reply_markup: menu });
@@ -276,7 +284,7 @@ async function onUpdate(u) {
     const os = (await allOrders()).filter(o => OPEN.includes(o.status)).sort((a, b) => dl(a) - dl(b) || (STEP[a.status] || 0) - (STEP[b.status] || 0));
     if (!os.length) return void say('актуальных заказов нет 👌', { reply_markup: menu });
     const btn = (o, i) => `${i + 1}. ${ST[o.status].split(' ')[0]} ${o.title.split(' ')[0]} ${o.size} · ${o.way === 'pochta' ? 'почта' : 'сдэк'} · до ${dayW(dl(o))}${dl(o) < Date.now() ? ' ❗' : ''}`;
-    return void say(`<b>актуально: ${os.length}</b>\n\n🆕 новый · 🟡 футболка заказана · 🖨 в печати`, { reply_markup: { inline_keyboard:
+    return void say(`<b>актуально: ${os.length}</b>${os.length > 30 ? ' (показаны первые 30)' : ''}\n\n🆕 новый · 🟡 футболка заказана · 🖨 в печати`, { reply_markup: { inline_keyboard:
       os.slice(0, 30).map((o, i) => [{ text: btn(o, i), callback_data: `open:${o.inv}` }]) } });
   }
   if (t === '/sent') {

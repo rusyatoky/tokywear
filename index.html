@@ -265,5 +265,13 @@ function route(){const h=location.hash.slice(2).split('/');scrollTo(0,0);
  try{sessionStorage.setItem('toky_last',cur)}catch(e){}
  if(h[0]=='p')product(h[1]);else if(h[0]=='order')order(h[1],h[2]);else if(h[0]=='info')info();else{home();return}
  app.insertAdjacentHTML('beforeend','<button class="back" onclick="goBack()">← назад</button>')}
-addEventListener('hashchange',route);route();
+// возврат с Robokassa: SuccessURL https://tokywear.ru/?ok, FailURL https://tokywear.ru/?fail (метод GET)
+function payBack(){const q=new URLSearchParams(location.search);if(!q.has('ok')&&!q.has('fail'))return false;
+ const n=String(q.get('InvId')||'').replace(/\D/g,''),TGA=`<a href="https://t.me/${TG}" target="_blank" rel="noopener" style="text-decoration:underline">@${TG}</a>`;
+ app.innerHTML=q.has('ok')
+  ?`<section class="hero"><div class="cap">${n?'заказ №'+n:'заказ'}</div><h1>оплата<br><span>прошла</span></h1><p>спасибо! печатаем под заказ 5–7 дней и отправляем. чек придёт на почту. про заказ и трек пиши в ${TGA}.</p></section>`
+  :`<section class="hero"><div class="cap">оплата</div><h1>не прошла</h1><p>деньги не списаны. попробуй ещё раз или напиши в ${TGA}, поможем.</p></section>`;
+ app.insertAdjacentHTML('beforeend','<button class="back" onclick="history.replaceState(null,\'\',\'/\');route()">← на главную</button>');
+ return true}
+addEventListener('hashchange',route);if(!payBack())route();
 </script></body></html>
