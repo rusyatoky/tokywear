@@ -72,7 +72,20 @@ const putOrder = (o) => sPut(oKey(o.inv), o);
 async function allOrders() { const ks = await sList('orders/'); return (await Promise.all(ks.map(k => sGet(k)))).filter(Boolean); }
 
 // ---------- Telegram ----------
+// С 7.12 облако не достаёт до мостика (workers.dev), а мостик до облака достаёт.
+// Поэтому бот ничего не шлёт в Telegram сам: в вебхуке отдаёт вызовы мостику в ответе,
+// а остальное (оплата, таймер) кладёт в outbox.json, мостик забирает его раз в минуту (?a=outbox).
+// TG_DIRECT=1 вернёт старую схему (функция шлёт сама через TG_API).
+let OUT = null;
 async function tg(method, p) {
+  if (env.TG_DIRECT === '1') return tgDirect(method, p);
+  if (OUT) { OUT.push({ method, p }); return { ok: true }; }
+  const q = (await sGet('outbox.json')) || [];
+  q.push({ method, p, t: Date.now() });
+  await sPut('outbox.json', q.slice(-200));
+  return { ok: true, queued: true };
+}
+async function tgDirect(method, p) {
   const base = (env.TG_API || 'https://api.telegram.org').replace(/\/$/, '');
   let last;
   for (let i = 0; i < 3; i++) {
@@ -292,8 +305,19 @@ exports.handler = async (ev, ctx) => {
       const hs = ev.headers || {};
       const got = hs['X-Telegram-Bot-Api-Secret-Token'] || hs['x-telegram-bot-api-secret-token'];
       if (!env.TG_SECRET || got !== env.TG_SECRET) return { statusCode: 403, body: '' };
+      OUT = [];
       try { await onUpdate(JSON.parse(raw || '{}')); } catch (e) { console.error('tg', e); } // всегда 200, иначе Telegram будет слать то же сообщение снова
-      return { statusCode: 200, body: '' };
+      const calls = OUT; OUT = null;
+      return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: env.BOT_TOKEN, calls }) };
+    }
+
+    if (q.a === 'outbox') { // мостик забирает накопившиеся сообщения
+      const hs = ev.headers || {};
+      const got = hs['X-Telegram-Bot-Api-Secret-Token'] || hs['x-telegram-bot-api-secret-token'];
+      if (!env.TG_SECRET || got !== env.TG_SECRET) return { statusCode: 403, body: '' };
+      const calls = (await sGet('outbox.json')) || [];
+      if (calls.length) await sPut('outbox.json', []);
+      return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: env.BOT_TOKEN, calls }) };
     }
 
     if (q.a === 'cron' || isTimer) {
@@ -310,8 +334,8 @@ exports.handler = async (ev, ctx) => {
     }
     if (q.a === 'setup') { // один раз: привязать вебхук бота к этой функции
       const url = env.TG_API ? env.TG_API.replace(/\/$/, '') + '/hook' : `https://functions.yandexcloud.net/${ctx.functionName}?a=tg`; // Telegram не достаёт до облака напрямую → через мостик
-      const r = await tg('setWebhook', { url, secret_token: env.TG_SECRET, allowed_updates: ['message', 'callback_query'] });
-      await tg('setMyCommands', { commands: [{ command: 'orders', description: 'актуальные заказы' }, { command: 'sent', description: 'отправленные' }, { command: 'month', description: 'итоги месяца' }, { command: 'all', description: 'последние заказы' }] });
+      const r = await tgDirect('setWebhook', { url, secret_token: env.TG_SECRET, allowed_updates: ['message', 'callback_query'] });
+      await tgDirect('setMyCommands', { commands: [{ command: 'orders', description: 'актуальные заказы' }, { command: 'sent', description: 'отправленные' }, { command: 'month', description: 'итоги месяца' }, { command: 'all', description: 'последние заказы' }] });
       return ok({ webhook: r.ok ? 'ок' : r.description });
     }
     return bad('?');
