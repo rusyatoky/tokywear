@@ -197,20 +197,30 @@ const MENU = { '📋 заказы': '/orders', '📦 отправленные': 
 const menu = { keyboard: [[{ text: '📋 заказы' }, { text: '📦 отправленные' }], [{ text: '📊 месяц' }, { text: '➕ расход' }]], resize_keyboard: true, is_persistent: true };
 
 // ---------- учёт: расходы и продажи вне сайта (money.json) ----------
-const KIND = { tee: '👕 футболки', print: '🖨 печать', pack: '📦 упаковка', other: '🔹 другое', sale: '💰 продажа с Авито' };
+const KIND = { tee: '👕 футболки', print: '🖨 печать', pack: '📦 упаковка', other: '🔹 другое', sale: '💰 продажа с Авито', loss: '♻️ списано (брак/переделка)' };
+const itemText = (i) => `${KIND[i.kind]}${QTY(i) ? ' ' + QTY(i) + ' шт' : ''}${i.sum ? ' · ' + rub(i.sum) : ''}`;
 const FEE = Number(env.ROBO_FEE || 0.03), TAX = 0.04;
 const REPORT_URL = env.REPORT_URL || 'https://tokywear.ru/report.html';
 async function money() { return (await sGet('money.json')) || { items: [] }; }
 const sumNum = (t) => { const x = String(t).replace(/\s|₽|р\.?$|руб\.?$/gi, '').replace(',', '.'); return /^\d+(\.\d{1,2})?$/.test(x) ? Math.round(Number(x)) : 0; };
-function monthCalc(orders, items, y, m) {
-  const msk = (x) => new Date(x + 3 * 36e5), inM = (t) => { const d = msk(t); return d.getUTCFullYear() === y && d.getUTCMonth() === m; };
-  const os = orders.filter(o => o.paidAt && o.status !== 'cancel' && o.status !== 'pending' && inM(o.paidAt));
-  const its = items.filter(i => inM(i.at));
-  const site = os.reduce((a, o) => a + (o.paid || o.sum || 0), 0), avito = its.filter(i => i.kind === 'sale').reduce((a, i) => a + i.sum, 0);
-  const r = { n: os.length + its.filter(i => i.kind === 'sale').length, in: site + avito, ship: os.reduce((a, o) => a + (o.shipRaw || o.ship || 0), 0), fee: Math.round(site * FEE), tax: Math.round((site + avito) * TAX) };
-  for (const k of ['tee', 'print', 'pack', 'other']) r[k] = its.filter(i => i.kind === k).reduce((a, i) => a + i.sum, 0);
-  r.net = r.in - r.ship - r.fee - r.tax - r.tee - r.print - r.pack - r.other;
-  return r;
+const QTY = (i) => (i.kind === 'tee' || i.kind === 'print' || i.kind === 'loss') ? (i.qty || 1) : 0;
+const mkey = (t) => { const d = new Date(t + 3 * 36e5); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
+// прибыль по себестоимости: в расход месяца идут только проданные (и списанные) футболки по средней цене закупки,
+// непроданные лежат на складе. Средняя = все траты на футболки / все купленные штуки (так же печать).
+function books(orders, items) {
+  const os = orders.filter(o => o.paidAt && o.status !== 'cancel' && o.status !== 'pending');
+  const sum = (k) => items.filter(i => i.kind === k).reduce((a, i) => a + i.sum, 0), qty = (k) => items.filter(i => i.kind === k).reduce((a, i) => a + QTY(i), 0);
+  const avgT = qty('tee') ? sum('tee') / qty('tee') : 0, avgP = qty('print') ? sum('print') / qty('print') : 0, unit = avgT + avgP;
+  const sales = items.filter(i => i.kind === 'sale');
+  const used = os.length + sales.length + qty('loss');
+  const B = { avgT, avgP, unit, stockT: qty('tee') - used, stockP: qty('print') - used, m: {} };
+  B.stockVal = Math.max(B.stockT, 0) * avgT + Math.max(B.stockP, 0) * avgP;
+  const M = (k) => B.m[k] || (B.m[k] = { n: 0, in: 0, ship: 0, fee: 0, tax: 0, cogs: 0, loss: 0, pack: 0, other: 0 });
+  for (const o of os) { const r = M(mkey(o.paidAt)), v = o.paid || o.sum || 0; r.n++; r.in += v; r.ship += o.shipRaw || o.ship || 0; r.fee += v * FEE; r.tax += v * TAX; r.cogs += unit; }
+  for (const i of sales) { const r = M(mkey(i.at)); r.n++; r.in += i.sum; r.tax += i.sum * TAX; r.cogs += unit; }
+  for (const i of items) { const r = M(mkey(i.at)); if (i.kind === 'loss') r.loss += QTY(i) * unit; if (i.kind === 'pack') r.pack += i.sum; if (i.kind === 'other') r.other += i.sum; }
+  for (const k in B.m) { const r = B.m[k]; for (const f in r) if (f !== 'n') r[f] = Math.round(r[f]); r.net = r.in - r.ship - r.fee - r.tax - r.cogs - r.loss - r.pack - r.other; }
+  return B;
 }
 function checkInit(init) { // подпись Telegram Mini App: открыл именно владелец
   const p = new URLSearchParams(String(init || '')), hash = p.get('hash'); if (!hash || !env.BOT_TOKEN) return false;
@@ -291,10 +301,23 @@ async function onUpdate(u) {
       else await say(v.text, { reply_markup: v.kb });
       return;
     }
-    if (act === 'exp' && KIND[inv]) {
-      await sPut('state.json', { waitSum: inv, at: Date.now() });
+    if (act === 'exp' && (inv === 'tee' || inv === 'print') && !arg) {
+      await sPut('state.json', { waitQty: inv, at: Date.now() });
       await tg('answerCallbackQuery', { callback_query_id: cq.id });
-      await say(`${KIND[inv]}: сколько ${inv === 'sale' ? 'получил' : 'потратил'}? напиши число`);
+      await say(`${KIND[inv]}: сколько штук?`, { reply_markup: { inline_keyboard: [[1, 2, 3, 5, 10, 16].map(n => ({ text: String(n), callback_data: `exp:${inv}:${n}` }))] } });
+      return;
+    }
+    if (act === 'exp' && inv === 'loss') {
+      const mo = await money(), it = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: Date.now(), kind: 'loss', qty: 1, sum: 0 };
+      mo.items.push(it); await sPut('money.json', mo); await sPut('state.json', {});
+      await tg('answerCallbackQuery', { callback_query_id: cq.id });
+      await say(`записал: ♻️ списана 1 футболка с принтом`, { reply_markup: { inline_keyboard: [[{ text: '❌ удалить', callback_data: `del:${it.id}` }]] } });
+      return;
+    }
+    if (act === 'exp' && KIND[inv]) {
+      await sPut('state.json', { waitSum: inv, qty: Number(arg) || 0, at: Date.now() });
+      await tg('answerCallbackQuery', { callback_query_id: cq.id });
+      await say(`${KIND[inv]}${Number(arg) ? ' ' + Number(arg) + ' шт' : ''}: сколько ${inv === 'sale' ? 'получил' : 'потратил'} всего? напиши число`);
       return;
     }
     if (act === 'del' || act === 'nn') {
@@ -302,7 +325,7 @@ async function onUpdate(u) {
       if (act === 'del') { mo.items = mo.items.filter(x => x.id !== inv); await sPut('money.json', mo); }
       if (act === 'nn') await sPut('state.json', {});
       await tg('answerCallbackQuery', { callback_query_id: cq.id, text: act === 'del' ? 'удалено' : 'ок' });
-      if (cq.message) await tg('editMessageText', { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: act === 'del' ? `удалено: ${i ? KIND[i.kind] + ' ' + rub(i.sum) : ''}` : `записал: ${i ? KIND[i.kind] + ' ' + rub(i.sum) : ''}`, reply_markup: act === 'del' ? undefined : { inline_keyboard: [[{ text: '❌ удалить', callback_data: `del:${inv}` }]] } });
+      if (cq.message) await tg('editMessageText', { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: (act === 'del' ? 'удалено: ' : 'записал: ') + (i ? itemText(i) : ''), reply_markup: act === 'del' ? undefined : { inline_keyboard: [[{ text: '❌ удалить', callback_data: `del:${inv}` }]] } });
       return;
     }
     const o = await getOrder(inv);
@@ -354,10 +377,15 @@ async function onUpdate(u) {
   let t = (msg.text || '').trim();
   if (MENU[t.toLowerCase()]) t = MENU[t.toLowerCase()];
   const state = (await sGet('state.json')) || {};
+  if (state.waitQty && Date.now() - (state.at || 0) < 30 * 6e4 && /^\d{1,3}$/.test(t) && Number(t) > 0) { // количество ввели числом
+    await sPut('state.json', { waitSum: state.waitQty, qty: Number(t), at: Date.now() });
+    return void say(`${KIND[state.waitQty]} ${Number(t)} шт: сколько потратил всего? напиши число`);
+  }
+  if (state.waitQty) { await sPut('state.json', {}); state.waitQty = null; }
   if (state.waitSum || state.waitNote) { // учёт: ждём сумму или подпись
     const fresh = Date.now() - (state.at || 0) < 30 * 6e4;
     if (state.waitSum && fresh && sumNum(t)) {
-      const mo = await money(), it = { id: Date.now().toString(36), at: Date.now(), kind: state.waitSum, sum: sumNum(t) };
+      const mo = await money(), it = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: Date.now(), kind: state.waitSum, sum: sumNum(t) }; if (state.qty) it.qty = state.qty;
       mo.items.push(it); await sPut('money.json', mo);
       if (it.kind === 'other' || it.kind === 'sale') {
         await sPut('state.json', { waitNote: it.id, at: Date.now() });
@@ -365,17 +393,17 @@ async function onUpdate(u) {
 ${it.kind === 'sale' ? 'что продал?' : 'на что?'} (одной строкой)`, { reply_markup: { inline_keyboard: [[{ text: 'пропустить', callback_data: `nn:${it.id}` }], [{ text: '❌ удалить', callback_data: `del:${it.id}` }]] } });
       }
       await sPut('state.json', {});
-      return void say(`записал: ${KIND[it.kind]} ${rub(it.sum)}`, { reply_markup: { inline_keyboard: [[{ text: '❌ удалить', callback_data: `del:${it.id}` }]] } });
+      return void say(`записал: ${itemText(it)}`, { reply_markup: { inline_keyboard: [[{ text: '❌ удалить', callback_data: `del:${it.id}` }]] } });
     }
     if (state.waitSum && fresh && t && !t.startsWith('/') && !MENU[(msg.text || '').trim().toLowerCase()]) return void say('нужно просто число, например 2400');
     if (state.waitNote && fresh && t && !t.startsWith('/')) {
       const mo = await money(), it = mo.items.find(x => x.id === state.waitNote); await sPut('state.json', {});
-      if (it) { it.note = t.slice(0, 80); await sPut('money.json', mo); return void say(`записал: ${KIND[it.kind]} ${rub(it.sum)} · ${esc(it.note)}`, { reply_markup: { inline_keyboard: [[{ text: '❌ удалить', callback_data: `del:${it.id}` }]] } }); }
+      if (it) { it.note = t.slice(0, 80); await sPut('money.json', mo); return void say(`записал: ${itemText(it)} · ${esc(it.note)}`, { reply_markup: { inline_keyboard: [[{ text: '❌ удалить', callback_data: `del:${it.id}` }]] } }); }
       return;
     }
     await sPut('state.json', {}); state.waitSum = state.waitNote = null;
   }
-  if (t === '/spend') return void say('что записать?', { reply_markup: { inline_keyboard: [[{ text: KIND.tee, callback_data: 'exp:tee' }, { text: KIND.print, callback_data: 'exp:print' }], [{ text: KIND.pack, callback_data: 'exp:pack' }, { text: KIND.other, callback_data: 'exp:other' }]] } });
+  if (t === '/spend') return void say('что записать?', { reply_markup: { inline_keyboard: [[{ text: KIND.tee, callback_data: 'exp:tee' }, { text: KIND.print, callback_data: 'exp:print' }], [{ text: KIND.pack, callback_data: 'exp:pack' }, { text: KIND.other, callback_data: 'exp:other' }], [{ text: '♻️ списать испорченную', callback_data: 'exp:loss' }]] } });
   if (state.waitTrack && t.startsWith('/')) await sPut('state.json', {}); // ушёл в команду → трек больше не ждём
   const tt = t.replace(/[\s-]/g, ''), isTrack = t === '-' || /^\d{6,20}$/.test(tt) || /^[A-Z]{2}\d{9}[A-Z]{2}$/i.test(tt); // сдэк: цифры, почта: 14 цифр или RA123456789RU
   if (state.waitTrack && (!isTrack || Date.now() - (state.at || 0) > 30 * 6e4)) { await sPut('state.json', {}); state.waitTrack = null; } // не трек или прошло 30 мин → это обычное сообщение
@@ -384,7 +412,7 @@ ${it.kind === 'sale' ? 'что продал?' : 'на что?'} (одной ст
     if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t.replace(/\s/g, '').toUpperCase(); delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅', { reply_markup: menu }); }
     return;
   }
-  if (t === '/start' || t === '/help') return void say('кнопки внизу:\n📋 заказы — что надо сделать\n📦 отправленные\n📊 месяц — итоги и отчёт\n➕ расход — записать трату\n\nчтобы найти заказ, пришли ник телеграма, телефон, почту, индекс, номер заказа или трек', { reply_markup: menu });
+  if (t === '/start' || t === '/help') return void say('кнопки внизу:\n📋 заказы — что надо сделать\n📦 отправленные\n📊 месяц — итоги и отчёт\n➕ расход — записать закупку или трату\n\nчтобы найти заказ, пришли ник телеграма, телефон, почту, индекс, номер заказа или трек', { reply_markup: menu });
   if (t === '/orders') { const v = await ordersView(0); return void say(v.text, { reply_markup: v.kb }); }
   if (t === '/sent') { const v = await sentView(0); return void say(v.text, { reply_markup: v.kb }); }
   if (t && !t.startsWith('/')) { // поиск: ник, телефон, почта, номер заказа, трек
@@ -403,9 +431,10 @@ ${it.kind === 'sale' ? 'что продал?' : 'на что?'} (одной ст
     return void say(os.length ? os.map(o => `${ST[o.status]} ${o.inv} · ${esc(o.title)} ${o.size} · ${day(o.paidAt)}`).join('\n') : 'заказов пока нет');
   }
   if (t === '/month') {
-    const now = new Date(Date.now() + 3 * 36e5), r = monthCalc(await allOrders(), (await money()).items, now.getUTCFullYear(), now.getUTCMonth());
+    const B = books(await allOrders(), (await money()).items), r = B.m[mkey(Date.now())] || { n: 0, in: 0, ship: 0, fee: 0, tax: 0, cogs: 0, loss: 0, pack: 0, other: 0, net: 0 };
     const L = (a, v) => v ? `\n${a}: −${rub(v)}` : '';
-    return void say(`<b>этот месяц</b>\nпродано: ${r.n}\nпришло: ${rub(r.in)}` + L('доставка', r.ship) + L('комиссия', r.fee) + L('налог', r.tax) + L('футболки', r.tee) + L('печать', r.print) + L('упаковка', r.pack) + L('другое', r.other) + `\n<b>чистыми: ${r.net < 0 ? '−' : ''}${rub(Math.abs(r.net))}</b>`,
+    return void say(`<b>этот месяц</b>\nпродано: ${r.n}\nпришло: ${rub(r.in)}` + L('футболки с печатью', r.cogs) + L('списано', r.loss) + L('доставка', r.ship) + L('комиссия', r.fee) + L('налог', r.tax) + L('упаковка', r.pack) + L('другое', r.other)
+      + `\n<b>заработал: ${r.net < 0 ? '−' : ''}${rub(Math.abs(r.net))}</b>` + `\n\nна складе: футболок ${B.stockT}, принтов ${B.stockP}` + (B.unit ? '' : '\n⚠️ закупок пока нет, футболки и печать не вычтены'),
       { reply_markup: { inline_keyboard: [[{ text: '📊 подробный отчёт', web_app: { url: REPORT_URL } }]] } });
   }
 }
@@ -459,8 +488,8 @@ exports.handler = async (ev, ctx) => {
       if (!checkInit(b.init)) return bad('нет доступа', 403);
       const mo = await money();
       if (b.del) { mo.items = mo.items.filter(x => x.id !== String(b.del)); await sPut('money.json', mo); }
-      const orders = (await allOrders()).filter(o => o.paidAt && o.status !== 'pending' && o.status !== 'cancel').map(o => ({ at: o.paidAt, sum: o.paid || o.sum || 0, ship: o.shipRaw || o.ship || 0 }));
-      return ok({ orders, items: mo.items, fee: FEE, tax: TAX });
+      const B = books(await allOrders(), mo.items);
+      return ok({ ...B, now: mkey(Date.now()), items: mo.items.map(i => ({ ...i, qty: QTY(i) })) });
     }
 
     if (q.a === 'tg') {
