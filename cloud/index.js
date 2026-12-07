@@ -193,8 +193,34 @@ function short(o) {
 }
 const more = (o) => ({ inline_keyboard: [[{ text: 'подробнее', callback_data: `open:${o.inv}` }]] });
 // постоянные кнопки внизу вместо команд
-const MENU = { '📋 заказы': '/orders', '📦 отправленные': '/sent', '📊 месяц': '/month' };
-const menu = { keyboard: [[{ text: '📋 заказы' }, { text: '📦 отправленные' }, { text: '📊 месяц' }]], resize_keyboard: true, is_persistent: true };
+const MENU = { '📋 заказы': '/orders', '📦 отправленные': '/sent', '📊 месяц': '/month', '➕ расход': '/spend' };
+const menu = { keyboard: [[{ text: '📋 заказы' }, { text: '📦 отправленные' }], [{ text: '📊 месяц' }, { text: '➕ расход' }]], resize_keyboard: true, is_persistent: true };
+
+// ---------- учёт: расходы и продажи вне сайта (money.json) ----------
+const KIND = { tee: '👕 футболки', print: '🖨 печать', pack: '📦 упаковка', other: '🔹 другое', sale: '💰 продажа с Авито' };
+const FEE = Number(env.ROBO_FEE || 0.03), TAX = 0.04;
+const REPORT_URL = env.REPORT_URL || 'https://tokywear.ru/report.html';
+async function money() { return (await sGet('money.json')) || { items: [] }; }
+const sumNum = (t) => { const x = String(t).replace(/\s|₽|р\.?$|руб\.?$/gi, '').replace(',', '.'); return /^\d+(\.\d{1,2})?$/.test(x) ? Math.round(Number(x)) : 0; };
+function monthCalc(orders, items, y, m) {
+  const msk = (x) => new Date(x + 3 * 36e5), inM = (t) => { const d = msk(t); return d.getUTCFullYear() === y && d.getUTCMonth() === m; };
+  const os = orders.filter(o => o.paidAt && o.status !== 'cancel' && o.status !== 'pending' && inM(o.paidAt));
+  const its = items.filter(i => inM(i.at));
+  const site = os.reduce((a, o) => a + (o.paid || o.sum || 0), 0), avito = its.filter(i => i.kind === 'sale').reduce((a, i) => a + i.sum, 0);
+  const r = { n: os.length + its.filter(i => i.kind === 'sale').length, in: site + avito, ship: os.reduce((a, o) => a + (o.shipRaw || o.ship || 0), 0), fee: Math.round(site * FEE), tax: Math.round((site + avito) * TAX) };
+  for (const k of ['tee', 'print', 'pack', 'other']) r[k] = its.filter(i => i.kind === k).reduce((a, i) => a + i.sum, 0);
+  r.net = r.in - r.ship - r.fee - r.tax - r.tee - r.print - r.pack - r.other;
+  return r;
+}
+function checkInit(init) { // подпись Telegram Mini App: открыл именно владелец
+  const p = new URLSearchParams(String(init || '')), hash = p.get('hash'); if (!hash || !env.BOT_TOKEN) return false;
+  p.delete('hash'); const dcs = [...p.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([k, v]) => `${k}=${v}`).join('\n');
+  const key = crypto.createHmac('sha256', 'WebAppData').update(env.BOT_TOKEN).digest();
+  const h = crypto.createHmac('sha256', key).update(dcs).digest('hex');
+  if (h.length !== hash.length || !crypto.timingSafeEqual(Buffer.from(h), Buffer.from(hash))) return false;
+  if (Date.now() / 1000 - Number(p.get('auth_date') || 0) > 7 * 86400) return false;
+  try { return String(JSON.parse(p.get('user')).id) === String(env.OWNER_ID); } catch (e) { return false; }
+}
 function kb(o) {
   const b = [];
   if (o.status === 'paid') b.push([{ text: '🟡 Футболка заказана', callback_data: `tee:${o.inv}` }, { text: '🖨 В печать', callback_data: `print:${o.inv}` }]);
@@ -265,6 +291,20 @@ async function onUpdate(u) {
       else await say(v.text, { reply_markup: v.kb });
       return;
     }
+    if (act === 'exp' && KIND[inv]) {
+      await sPut('state.json', { waitSum: inv, at: Date.now() });
+      await tg('answerCallbackQuery', { callback_query_id: cq.id });
+      await say(`${KIND[inv]}: сколько ${inv === 'sale' ? 'получил' : 'потратил'}? напиши число`);
+      return;
+    }
+    if (act === 'del' || act === 'nn') {
+      const mo = await money(), i = mo.items.find(x => x.id === inv);
+      if (act === 'del') { mo.items = mo.items.filter(x => x.id !== inv); await sPut('money.json', mo); }
+      if (act === 'nn') await sPut('state.json', {});
+      await tg('answerCallbackQuery', { callback_query_id: cq.id, text: act === 'del' ? 'удалено' : 'ок' });
+      if (cq.message) await tg('editMessageText', { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: act === 'del' ? `удалено: ${i ? KIND[i.kind] + ' ' + rub(i.sum) : ''}` : `записал: ${i ? KIND[i.kind] + ' ' + rub(i.sum) : ''}`, reply_markup: act === 'del' ? undefined : { inline_keyboard: [[{ text: '❌ удалить', callback_data: `del:${inv}` }]] } });
+      return;
+    }
     const o = await getOrder(inv);
     if (!o) { await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'заказ не найден' }); return; }
     if (act === 'open') { await tg('answerCallbackQuery', { callback_query_id: cq.id }); await say(card(o), { reply_markup: kb(o) }); return; }
@@ -314,6 +354,28 @@ async function onUpdate(u) {
   let t = (msg.text || '').trim();
   if (MENU[t.toLowerCase()]) t = MENU[t.toLowerCase()];
   const state = (await sGet('state.json')) || {};
+  if (state.waitSum || state.waitNote) { // учёт: ждём сумму или подпись
+    const fresh = Date.now() - (state.at || 0) < 30 * 6e4;
+    if (state.waitSum && fresh && sumNum(t)) {
+      const mo = await money(), it = { id: Date.now().toString(36), at: Date.now(), kind: state.waitSum, sum: sumNum(t) };
+      mo.items.push(it); await sPut('money.json', mo);
+      if (it.kind === 'other' || it.kind === 'sale') {
+        await sPut('state.json', { waitNote: it.id, at: Date.now() });
+        return void say(`${KIND[it.kind]} ${rub(it.sum)}
+${it.kind === 'sale' ? 'что продал?' : 'на что?'} (одной строкой)`, { reply_markup: { inline_keyboard: [[{ text: 'пропустить', callback_data: `nn:${it.id}` }], [{ text: '❌ удалить', callback_data: `del:${it.id}` }]] } });
+      }
+      await sPut('state.json', {});
+      return void say(`записал: ${KIND[it.kind]} ${rub(it.sum)}`, { reply_markup: { inline_keyboard: [[{ text: '❌ удалить', callback_data: `del:${it.id}` }]] } });
+    }
+    if (state.waitSum && fresh && t && !t.startsWith('/') && !MENU[(msg.text || '').trim().toLowerCase()]) return void say('нужно просто число, например 2400');
+    if (state.waitNote && fresh && t && !t.startsWith('/')) {
+      const mo = await money(), it = mo.items.find(x => x.id === state.waitNote); await sPut('state.json', {});
+      if (it) { it.note = t.slice(0, 80); await sPut('money.json', mo); return void say(`записал: ${KIND[it.kind]} ${rub(it.sum)} · ${esc(it.note)}`, { reply_markup: { inline_keyboard: [[{ text: '❌ удалить', callback_data: `del:${it.id}` }]] } }); }
+      return;
+    }
+    await sPut('state.json', {}); state.waitSum = state.waitNote = null;
+  }
+  if (t === '/spend') return void say('что записать?', { reply_markup: { inline_keyboard: [[{ text: KIND.tee, callback_data: 'exp:tee' }, { text: KIND.print, callback_data: 'exp:print' }], [{ text: KIND.pack, callback_data: 'exp:pack' }, { text: KIND.other, callback_data: 'exp:other' }]] } });
   if (state.waitTrack && t.startsWith('/')) await sPut('state.json', {}); // ушёл в команду → трек больше не ждём
   const tt = t.replace(/[\s-]/g, ''), isTrack = t === '-' || /^\d{6,20}$/.test(tt) || /^[A-Z]{2}\d{9}[A-Z]{2}$/i.test(tt); // сдэк: цифры, почта: 14 цифр или RA123456789RU
   if (state.waitTrack && (!isTrack || Date.now() - (state.at || 0) > 30 * 6e4)) { await sPut('state.json', {}); state.waitTrack = null; } // не трек или прошло 30 мин → это обычное сообщение
@@ -322,7 +384,7 @@ async function onUpdate(u) {
     if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t.replace(/\s/g, '').toUpperCase(); delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅', { reply_markup: menu }); }
     return;
   }
-  if (t === '/start' || t === '/help') return void say('кнопки внизу:\n📋 заказы — что надо сделать\n📦 отправленные\n📊 месяц — итоги\n\nчтобы найти заказ, пришли ник телеграма, телефон, почту, индекс, номер заказа или трек', { reply_markup: menu });
+  if (t === '/start' || t === '/help') return void say('кнопки внизу:\n📋 заказы — что надо сделать\n📦 отправленные\n📊 месяц — итоги и отчёт\n➕ расход — записать трату\n\nчтобы найти заказ, пришли ник телеграма, телефон, почту, индекс, номер заказа или трек', { reply_markup: menu });
   if (t === '/orders') { const v = await ordersView(0); return void say(v.text, { reply_markup: v.kb }); }
   if (t === '/sent') { const v = await sentView(0); return void say(v.text, { reply_markup: v.kb }); }
   if (t && !t.startsWith('/')) { // поиск: ник, телефон, почта, номер заказа, трек
@@ -341,12 +403,10 @@ async function onUpdate(u) {
     return void say(os.length ? os.map(o => `${ST[o.status]} ${o.inv} · ${esc(o.title)} ${o.size} · ${day(o.paidAt)}`).join('\n') : 'заказов пока нет');
   }
   if (t === '/month') {
-    const msk = (x) => new Date(x + 3 * 36e5), now = msk(Date.now());
-    const os = (await allOrders()).filter(o => o.paidAt && o.status !== 'cancel' && msk(o.paidAt).getUTCMonth() === now.getUTCMonth() && msk(o.paidAt).getUTCFullYear() === now.getUTCFullYear());
-    const sum = os.reduce((a, o) => a + (o.paid || o.sum), 0), ship = os.reduce((a, o) => a + (o.shipRaw || o.ship), 0);
-    const by = {}; os.forEach(o => { const k = o.src || 'неизвестно'; by[k] = (by[k] || 0) + 1; });
-    const src = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)}: ${n}`).join('\n');
-    return void say(`<b>этот месяц</b>\nзаказов: ${os.length}\nвыручка: ${rub(sum)}\nиз неё на доставку ~${rub(ship)}\nбез доставки: ${rub(sum - ship)}` + (src ? `\n\n<b>откуда пришли</b>\n${src}` : ''));
+    const now = new Date(Date.now() + 3 * 36e5), r = monthCalc(await allOrders(), (await money()).items, now.getUTCFullYear(), now.getUTCMonth());
+    const L = (a, v) => v ? `\n${a}: −${rub(v)}` : '';
+    return void say(`<b>этот месяц</b>\nпродано: ${r.n}\nпришло: ${rub(r.in)}` + L('доставка', r.ship) + L('комиссия', r.fee) + L('налог', r.tax) + L('футболки', r.tee) + L('печать', r.print) + L('упаковка', r.pack) + L('другое', r.other) + `\n<b>чистыми: ${r.net < 0 ? '−' : ''}${rub(Math.abs(r.net))}</b>`,
+      { reply_markup: { inline_keyboard: [[{ text: '📊 подробный отчёт', web_app: { url: REPORT_URL } }]] } });
   }
 }
 
@@ -392,6 +452,15 @@ exports.handler = async (ev, ctx) => {
         await markPaid(o, p.OutSum);
       } else if (!o) await say(`⚠️ пришла оплата ${esc(p.OutSum)} ₽ по заказу ${esc(p.InvId)}, но заказа нет в базе. проверь в кабинете Robokassa.`);
       return { statusCode: 200, headers: { 'Content-Type': 'text/plain' }, body: `OK${p.InvId}` };
+    }
+
+    if (q.a === 'report') { // страница отчёта (Telegram Mini App): только владелец, без личных данных покупателей
+      const b = JSON.parse(raw || '{}');
+      if (!checkInit(b.init)) return bad('нет доступа', 403);
+      const mo = await money();
+      if (b.del) { mo.items = mo.items.filter(x => x.id !== String(b.del)); await sPut('money.json', mo); }
+      const orders = (await allOrders()).filter(o => o.paidAt && o.status !== 'pending' && o.status !== 'cancel').map(o => ({ at: o.paidAt, sum: o.paid || o.sum || 0, ship: o.shipRaw || o.ship || 0 }));
+      return ok({ orders, items: mo.items, fee: FEE, tax: TAX });
     }
 
     if (q.a === 'tg') {
@@ -443,7 +512,7 @@ exports.handler = async (ev, ctx) => {
     if (q.a === 'setup') { // один раз: привязать вебхук бота к этой функции
       const url = env.TG_API ? env.TG_API.replace(/\/$/, '') + '/hook' : `https://functions.yandexcloud.net/${ctx.functionName}?a=tg`; // Telegram не достаёт до облака напрямую → через мостик
       const r = await tgDirect('setWebhook', { url, secret_token: env.TG_SECRET, allowed_updates: ['message', 'callback_query'] });
-      await tgDirect('setMyCommands', { commands: [{ command: 'orders', description: 'актуальные заказы' }, { command: 'sent', description: 'отправленные' }, { command: 'month', description: 'итоги месяца' }, { command: 'all', description: 'последние заказы' }] });
+      await tgDirect('setMyCommands', { commands: [{ command: 'orders', description: 'актуальные заказы' }, { command: 'sent', description: 'отправленные' }, { command: 'month', description: 'итоги месяца' }, { command: 'spend', description: 'записать расход' }, { command: 'all', description: 'последние заказы' }] });
       return ok({ webhook: r.ok ? 'ок' : r.description });
     }
     return bad('?');
