@@ -271,6 +271,7 @@ function payBack(){const q=new URLSearchParams(location.search);if(!q.has('ok')&
  app.innerHTML=q.has('ok')
   ?`<section class="hero"><div class="cap">${n?'заказ №'+n:'заказ'}</div><h1>оплата<br><span>прошла</span></h1><p>спасибо! печатаем под заказ 5–7 дней и отправляем. чек придёт на почту. про заказ и трек пиши в ${TGA}.</p></section>`
   :`<section class="hero"><div class="cap">оплата</div><h1>не прошла</h1><p>деньги не списаны. попробуй ещё раз или напиши в ${TGA}, поможем.</p></section>`;
+ history.replaceState(null,'',location.pathname+location.hash); // обновление страницы не покажет это снова
  app.insertAdjacentHTML('beforeend','<button class="back" onclick="history.replaceState(null,\'\',\'/\');route()">← на главную</button>');
  return true}
 addEventListener('hashchange',route);if(!payBack())route();

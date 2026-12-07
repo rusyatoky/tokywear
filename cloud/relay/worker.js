@@ -42,6 +42,8 @@ export default {
       return new Response('', { status: r.status });
     }
     if (!u.pathname.startsWith('/bot')) return new Response('ok');
+    // проход к Telegram только для своего бота (репозиторий публичный, иначе мостиком мог бы пользоваться кто угодно)
+    if (!env.BOT_TOKEN || !u.pathname.startsWith(`/bot${env.BOT_TOKEN}/`)) return new Response('forbidden', { status: 403 });
     return fetch('https://api.telegram.org' + u.pathname + u.search, {
       method: req.method,
       headers: { 'Content-Type': req.headers.get('Content-Type') || 'application/json' },
@@ -49,7 +51,7 @@ export default {
     });
   },
   async scheduled(ev, env) {
-    if (!env.TG_SECRET) return;
+    if (!env.TG_SECRET) { if (Math.floor(ev.scheduledTime / 60000) % 60 === 0) await alert(env, '⚠️ в мостике не задана переменная TG_SECRET: уведомления о заказах не приходят'); return; }
     let r = null, err = '';
     for (let i = 0; i < 2 && !(r && r.ok); i++) { // вторая попытка через 5 с, чтобы не тревожить из-за разового сбоя
       if (i) await new Promise(z => setTimeout(z, 5000));

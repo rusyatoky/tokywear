@@ -37,7 +37,7 @@ const day = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', mon
 // ---------- доставка ----------
 async function pochtaRaw(from, to) {
   if (!/^\d{6}$/.test(to)) throw new Error('индекс должен быть из 6 цифр');
-  const r = await fetch(`https://tariff.pochta.ru/v2/calculate/tariff?json&object=4030&from=${from}&to=${to}&weight=500`);
+  const r = await fetch(`https://tariff.pochta.ru/v2/calculate/tariff?json&object=4030&from=${from}&to=${to}&weight=500`, { signal: AbortSignal.timeout(6000) });
   const j = await r.json();
   if (!j || !j.paynds) throw new Error((j && j.errors && j.errors[0] && j.errors[0].msg) || 'почта не посчитала');
   return j.paynds / 100;
@@ -59,6 +59,7 @@ async function sList(prefix) {
   const keys = []; let token = '';
   do {
     const r = await fetch(`${S3()}?list-type=2&prefix=${encodeURIComponent(prefix)}${token ? '&continuation-token=' + encodeURIComponent(token) : ''}`, { headers: sh() });
+    if (!r.ok) throw new Error('storage list ' + r.status); // иначе сбой хранилища выглядел бы как «заказов нет»
     const x = await r.text();
     for (const m of x.matchAll(/<Key>([^<]+)<\/Key>/g)) keys.push(m[1]);
     const t = x.match(/<NextContinuationToken>([^<]+)</); token = t ? t[1] : '';
@@ -68,7 +69,8 @@ async function sList(prefix) {
 // ник телеграма из «@nick», «t.me/nick», «nick» → «nick»
 const nick = (v) => String(v || '').trim().replace(/^(https?:\/\/)?(t\.me|telegram\.me)\//i, '').replace(/^@/, '').replace(/[^\w]/g, '').slice(0, 40);
 const oKey = (inv) => `orders/${inv}.json`;
-const getOrder = (inv) => sGet(oKey(inv));
+// неоплаченные заказы старше ~1,5 суток уезжают в pending-old/, чтобы списки не тормозили; если по такому всё же придёт оплата, найдём там
+const getOrder = async (inv) => (await sGet(oKey(inv))) || (/^\d+$/.test(String(inv)) ? await sGet(`pending-old/${inv}.json`) : null);
 const putOrder = (o) => sPut(oKey(o.inv), o);
 async function allOrders() { const ks = await sList('orders/'); return (await Promise.all(ks.map(k => sGet(k)))).filter(Boolean); }
 
@@ -96,7 +98,11 @@ async function reconcile() {
   const pend = os.filter(o => o.status === 'pending' && (o.checks || 0) < GAP.length && Date.now() > (o.nextCheck || 0)).slice(0, 15);
   await Promise.all(pend.map(async o => {
     let r; try { r = await roboState(o.inv); } catch (e) { return; }
-    if (!(r.res === 0 && r.state === 100)) { o.checks = (o.checks || 0) + 1; o.nextCheck = Date.now() + (GAP[o.checks] || 0); await putOrder(o).catch(() => {}); return; }
+    if (!(r.res === 0 && r.state === 100)) {
+      o.checks = (o.checks || 0) + 1; o.nextCheck = Date.now() + (GAP[o.checks] || 0);
+      if (o.checks >= GAP.length) { await sPut(`pending-old/${o.inv}.json`, o).then(() => sDel(oKey(o.inv))).catch(() => {}); return; } // так и не оплатили → в архив
+      await putOrder(o).catch(() => {}); return;
+    }
     await markPaid(o, r.sum ?? o.sum, '⚠️ уведомление от Robokassa не дошло, оплату нашла сверка. проверь в кабинете.');
   }));
 }
@@ -105,6 +111,7 @@ async function markPaid(o, sum, note) {
   if (Math.abs(o.paid - o.sum) > 0.5) o.note = `⚠️ оплачено ${sum}, а ждали ${o.sum}`;
   if (note) o.note = (o.note ? o.note + '\n' : '') + note;
   o.notified = false; await putOrder(o); // сначала сохраняем заказ, потом сообщение
+  sDel(`pending-old/${o.inv}.json`).catch(() => {});
   try { await say(short(o), { reply_markup: more(o) }); o.notified = true; await putOrder(o); }
   catch (e) { console.error('notify', e); } // не вышло — сверка повторит
 }
@@ -212,6 +219,35 @@ const RULES = {
   cancel: 'отмена: до печати вернуть всё, после печати за вычетом расходов. деньги возвращаются в кабинете Robokassa.',
 };
 
+// списки по страницам: 10 заказов на странице, ◀ ▶ листают (сообщение меняется на месте)
+const PAGE = 10;
+function pager(kind, page, total) {
+  const last = Math.max(0, Math.ceil(total / PAGE) - 1);
+  if (!last) return [];
+  return [[
+    { text: page > 0 ? '◀' : '·', callback_data: page > 0 ? `pg:${kind}:${page - 1}` : 'noop' },
+    { text: `${page + 1} / ${last + 1}`, callback_data: 'noop' },
+    { text: page < last ? '▶' : '·', callback_data: page < last ? `pg:${kind}:${page + 1}` : 'noop' },
+  ]];
+}
+async function ordersView(page) {
+  const dl = (o) => (o.paidAt || o.created) + SEND_DAYS * 864e5;
+  const os = (await allOrders()).filter(o => OPEN.includes(o.status)).sort((a, b) => dl(a) - dl(b) || (STEP[a.status] || 0) - (STEP[b.status] || 0) || a.inv - b.inv);
+  if (!os.length) return { text: 'актуальных заказов нет 👌', kb: menu };
+  page = Math.min(Math.max(0, page), Math.ceil(os.length / PAGE) - 1);
+  const btn = (o, i) => `${i + 1}. ${ST[o.status].split(' ')[0]} ${o.title.split(' ')[0]} ${o.size} · ${o.way === 'pochta' ? 'почта' : 'сдэк'} · до ${dayW(dl(o))}${dl(o) < Date.now() ? ' ❗' : ''}`;
+  return { text: `<b>актуально: ${os.length}</b>\n\n🆕 новый · 🟡 футболка заказана · 🖨 в печати`, kb: { inline_keyboard:
+    os.slice(page * PAGE, page * PAGE + PAGE).map((o, i) => [{ text: btn(o, page * PAGE + i), callback_data: `open:${o.inv}` }]).concat(pager('o', page, os.length)) } };
+}
+async function sentView(page) {
+  const os = (await allOrders()).filter(o => o.status === 'sent').sort((a, b) => (b.sentAt || 0) - (a.sentAt || 0));
+  if (!os.length) return { text: 'отправленных пока нет', kb: menu };
+  page = Math.min(Math.max(0, page), Math.ceil(os.length / PAGE) - 1);
+  const ps = os.slice(page * PAGE, page * PAGE + PAGE);
+  return { text: `<b>отправлены: ${os.length}</b>\n\n` + ps.map(o => `📦 ${esc(o.title.split(' ')[0])} ${o.size} · ${esc(o.name)} · ${dayW(o.sentAt || o.paidAt)}` + (o.track ? ` · <code>${esc(o.track)}</code>` : '')).join('\n'),
+    kb: { inline_keyboard: ps.map(o => [{ text: `${o.title.split(' ')[0]} ${o.size} · ${String(o.name || '').split(' ')[0]} №${o.inv}`.slice(0, 60), callback_data: `open:${o.inv}` }]).concat(pager('s', page, os.length)) } };
+}
+
 async function onUpdate(u) {
   const msg = u.message, cq = u.callback_query;
   const from = (msg && msg.from) || (cq && cq.from);
@@ -220,7 +256,15 @@ async function onUpdate(u) {
   if (String(from.id) !== String(env.OWNER_ID)) return; // чужим не отвечаем
 
   if (cq) {
-    const [act, inv, arg] = cq.data.split(':');
+    const [act, inv, arg] = String(cq.data || '').split(':');
+    if (act === 'noop') { await tg('answerCallbackQuery', { callback_query_id: cq.id }); return; }
+    if (act === 'pg') { // листаем список в том же сообщении
+      const v = inv === 's' ? await sentView(Number(arg) || 0) : await ordersView(Number(arg) || 0);
+      await tg('answerCallbackQuery', { callback_query_id: cq.id });
+      if (cq.message && v.kb.inline_keyboard) await tg('editMessageText', { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: v.text, parse_mode: 'HTML', reply_markup: v.kb });
+      else await say(v.text, { reply_markup: v.kb });
+      return;
+    }
     const o = await getOrder(inv);
     if (!o) { await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'заказ не найден' }); return; }
     if (act === 'open') { await tg('answerCallbackQuery', { callback_query_id: cq.id }); await say(card(o), { reply_markup: kb(o) }); return; }
@@ -279,20 +323,8 @@ async function onUpdate(u) {
     return;
   }
   if (t === '/start' || t === '/help') return void say('кнопки внизу:\n📋 заказы — что надо сделать\n📦 отправленные\n📊 месяц — итоги\n\nчтобы найти заказ, пришли ник телеграма, телефон, почту, индекс, номер заказа или трек', { reply_markup: menu });
-  if (t === '/orders') {
-    const dl = (o) => (o.paidAt || o.created) + SEND_DAYS * 864e5;
-    const os = (await allOrders()).filter(o => OPEN.includes(o.status)).sort((a, b) => dl(a) - dl(b) || (STEP[a.status] || 0) - (STEP[b.status] || 0));
-    if (!os.length) return void say('актуальных заказов нет 👌', { reply_markup: menu });
-    const btn = (o, i) => `${i + 1}. ${ST[o.status].split(' ')[0]} ${o.title.split(' ')[0]} ${o.size} · ${o.way === 'pochta' ? 'почта' : 'сдэк'} · до ${dayW(dl(o))}${dl(o) < Date.now() ? ' ❗' : ''}`;
-    return void say(`<b>актуально: ${os.length}</b>${os.length > 30 ? ' (показаны первые 30)' : ''}\n\n🆕 новый · 🟡 футболка заказана · 🖨 в печати`, { reply_markup: { inline_keyboard:
-      os.slice(0, 30).map((o, i) => [{ text: btn(o, i), callback_data: `open:${o.inv}` }]) } });
-  }
-  if (t === '/sent') {
-    const os = (await allOrders()).filter(o => o.status === 'sent').sort((a, b) => (b.sentAt || 0) - (a.sentAt || 0)).slice(0, 15);
-    if (!os.length) return void say('отправленных пока нет');
-    return void say(`<b>отправлены (последние ${os.length})</b>\n\n` + os.map(o => `📦 ${esc(o.title.split(' ')[0])} ${o.size} · ${esc(o.name)} · ${dayW(o.sentAt || o.paidAt)}` + (o.track ? ` · <code>${esc(o.track)}</code>` : '')).join('\n'),
-      { reply_markup: { inline_keyboard: os.map(o => [{ text: `${o.title.split(' ')[0]} ${o.size} · ${o.name.split(' ')[0]} №${o.inv}`.slice(0, 60), callback_data: `open:${o.inv}` }]) } });
-  }
+  if (t === '/orders') { const v = await ordersView(0); return void say(v.text, { reply_markup: v.kb }); }
+  if (t === '/sent') { const v = await sentView(0); return void say(v.text, { reply_markup: v.kb }); }
   if (t && !t.startsWith('/')) { // поиск: ник, телефон, почта, номер заказа, трек
     const q = t.toLowerCase().replace(/^@/, '').replace(/^(https?:\/\/)?t\.me\//, ''), dg = q.replace(/\D/g, '');
     const hit = (o) => (o.tg && o.tg.toLowerCase() === q) || String(o.inv) === q || (/^\d{6}$/.test(q) && o.index === q) || (o.track && o.track.toLowerCase() === q)
@@ -325,7 +357,7 @@ exports.handler = async (ev, ctx) => {
     if (ev.httpMethod === 'OPTIONS') return { statusCode: 204, headers: cors, body: '' };
     const q = ev.queryStringParameters || {};
     const raw = ev.isBase64Encoded ? Buffer.from(ev.body || '', 'base64').toString() : (ev.body || '');
-    const isTimer = ev.messages && ev.messages[0] && String((ev.messages[0].event_metadata || {}).event_type || '').includes('timer');
+    const isTimer = ev.messages && ev.messages[0] && String((ev.messages[0].event_metadata || {}).event_type || '').toLowerCase().includes('timer');
 
     if (q.a === 'pochta') { const p = await pochta(String(q.to || '')); return ok({ price: p.price }); }
 
@@ -367,7 +399,7 @@ exports.handler = async (ev, ctx) => {
       const got = hs['X-Telegram-Bot-Api-Secret-Token'] || hs['x-telegram-bot-api-secret-token'];
       if (!env.TG_SECRET || got !== env.TG_SECRET) return { statusCode: 403, body: '' };
       OUT = [];
-      try { await onUpdate(JSON.parse(raw || '{}')); } catch (e) { console.error('tg', e); } // всегда 200, иначе Telegram будет слать то же сообщение снова
+      try { await onUpdate(JSON.parse(raw || '{}')); } catch (e) { console.error('tg', e); if (env.OWNER_ID) OUT.push({ method: 'sendMessage', p: { chat_id: env.OWNER_ID, text: '⚠️ не получилось: ' + String(e.message || e).slice(0, 300) + '\nпопробуй ещё раз через минуту' } }); } // всегда 200, иначе Telegram будет слать то же сообщение снова
       const calls = OUT; OUT = null;
       return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: env.BOT_TOKEN, calls }) };
     }
@@ -391,9 +423,14 @@ exports.handler = async (ev, ctx) => {
       return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: env.BOT_TOKEN, calls }) };
     }
 
+    // репозиторий публичный: служебные адреса только с секретом (заголовок или ?k=)
+    const hs0 = ev.headers || {};
+    const secretOk = !!env.TG_SECRET && [hs0['X-Telegram-Bot-Api-Secret-Token'], hs0['x-telegram-bot-api-secret-token'], q.k].includes(env.TG_SECRET);
+    if ((q.a === 'cron' || q.a === 'setup') && !isTimer && !secretOk) return { statusCode: 403, body: '' };
+
     if (q.a === 'cron' || isTimer) {
       const late = (await allOrders()).filter(o => OPEN.includes(o.status) && o.paidAt && Date.now() - o.paidAt > REMIND_DAYS * 864e5);
-      if (late.length) await say(`⏰ давно не отправлены (${late.length}):\n` + late.map(o => `${o.inv} · ${esc(o.title)} ${o.size} · оплачен ${day(o.paidAt)}, отправить до ${day(o.paidAt + SEND_DAYS * 864e5)}`).join('\n'));
+      if (late.length) await say(`⏰ давно не отправлены (${late.length}):\n` + late.slice(0, 30).map(o => `${o.inv} · ${esc(o.title)} ${o.size} · оплачен ${day(o.paidAt)}, отправить до ${day(o.paidAt + SEND_DAYS * 864e5)}`).join('\n') + (late.length > 30 ? '\n…все в 📋 заказы' : ''));
       return { statusCode: 200, body: 'ok' };
     }
 
