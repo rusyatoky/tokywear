@@ -73,7 +73,7 @@ function draw(){
   h+='<div class="box"><h2>деньги</h2><div class="row in"><span>пришло</span><span>'+rub(r.in)+'</span><i><s style="width:'+(r.in/mx*100)+'%"></s></i></div>';
   rows.forEach(function(x){h+='<div class="row"><span>'+x[0]+'</span><span>−'+rub(x[1])+'</span><i><s style="width:'+(x[1]/mx*100)+'%"></s></i></div>'});
   h+='<div class="tot"><span>заработал</span><span>'+rub(r.net)+'</span></div></div>';
-  h+='<div class="box"><h2>дома</h2><div class="all"><span>чистых футболок</span><span>'+D.stockT+(D.avgT?' · по '+rub(D.avgT):'')+'</span></div>'+(D.stockP>0?'<div class="all"><span>печать оплачена впрок</span><span>'+D.stockP+'</span></div>':'')+'<div class="all"><span>это деньгами</span><b>'+rub(D.stockVal)+'</b></div>'+(D.stockT<0?'<p class="sub" style="margin:8px 0 0">продано больше футболок, чем записано закупок</p>':'')+'</div>';
+  h+='<div class="box"><h2>дома</h2><div class="all"><span>чистых футболок</span><span>'+Math.max(D.clean,0)+'</span></div><div class="all"><span>с принтом, наготове</span><span>'+D.ready+'</span></div><div class="all"><span>это деньгами</span><b>'+rub(D.stockVal)+'</b></div>'+(D.clean<0?'<p class="sub" style="margin:8px 0 0">продано и напечатано больше футболок, чем записано закупок</p>':'')+'</div>';
   var ms=[];for(var k=Math.max(f,now-5);k<=now;k++)ms.push(k);
   var cs=ms.map(calc),top=Math.max.apply(null,cs.map(function(c){return Math.max(c.in,Math.abs(c.net))}).concat([1]));
   h+='<div class="box"><h2>по месяцам</h2><div class="ch">';

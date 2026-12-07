@@ -198,7 +198,7 @@ const menu = { keyboard: [[{ text: '📋 заказы' }, { text: '📦 отпр
 
 // ---------- учёт: расходы и продажи вне сайта (money.json) ----------
 const KIND = { tee: '👕 футболки', print: '🖨 печать', pack: '📦 упаковка', other: '🔹 другое', sale: '💰 продажа с Авито', loss: '♻️ ушла без продажи' };
-const stockLine = (B) => `\n\nчистых футболок дома: ${B.stockT}` + (B.stockP > 0 ? `\nпечать оплачена впрок: ${B.stockP}` : '') + (B.stockT < 0 ? '\n⚠️ продано больше футболок, чем записано закупок' : '');
+const stockLine = (B) => `\n\nдома: чистых ${Math.max(B.clean, 0)}, с принтом ${B.ready}` + (B.clean < 0 ? '\n⚠️ футболок продано и напечатано больше, чем записано закупок' : '');
 const itemText = (i) => `${KIND[i.kind]}${QTY(i) ? ' ' + QTY(i) + ' шт' : ''}${i.sum ? ' · ' + rub(i.sum) : ''}`;
 const FEE = Number(env.ROBO_FEE || 0.03), TAX = 0.04;
 const REPORT_URL = env.REPORT_URL || 'https://tokywear.ru/report.html';
@@ -214,8 +214,10 @@ function books(orders, items) {
   const avgT = qty('tee') ? sum('tee') / qty('tee') : 0, avgP = qty('print') ? sum('print') / qty('print') : 0, unit = avgT + avgP;
   const sales = items.filter(i => i.kind === 'sale');
   const used = os.length + sales.length + qty('loss');
-  const B = { avgT, avgP, unit, stockT: qty('tee') - used, stockP: qty('print') - used, m: {} };
-  B.stockVal = Math.max(B.stockT, 0) * avgT + Math.max(B.stockP, 0) * avgP;
+  // каждая печать = футболка с принтом; продажа без записанной печати тоже значит, что принт был
+  const printed = Math.max(qty('print'), used);
+  const B = { avgT, avgP, unit, clean: qty('tee') - printed, ready: Math.max(qty('print') - used, 0), m: {} };
+  B.stockVal = Math.max(B.clean, 0) * avgT + B.ready * unit;
   const M = (k) => B.m[k] || (B.m[k] = { n: 0, in: 0, ship: 0, fee: 0, tax: 0, cogs: 0, loss: 0, pack: 0, other: 0 });
   for (const o of os) { const r = M(mkey(o.paidAt)), v = o.paid || o.sum || 0; r.n++; r.in += v; r.ship += o.shipRaw || o.ship || 0; r.fee += v * FEE; r.tax += v * TAX; r.cogs += unit; }
   for (const i of sales) { const r = M(mkey(i.at)); r.n++; r.in += i.sum; r.tax += i.sum * TAX; r.cogs += unit; }
