@@ -317,7 +317,7 @@ async function onUpdate(u) {
     if (act === 'exp' && KIND[inv]) {
       await sPut('state.json', { waitSum: inv, qty: Number(arg) || 0, at: Date.now() });
       await tg('answerCallbackQuery', { callback_query_id: cq.id });
-      await say(`${KIND[inv]}${Number(arg) ? ' ' + Number(arg) + ' шт' : ''}: сколько ${inv === 'sale' ? 'получил' : 'потратил'} всего? напиши число`);
+      await say(`${KIND[inv]}${Number(arg) ? ' ' + Number(arg) + ' шт' : ''}: ${inv === 'sale' ? 'сколько пришло тебе (смотри в заказе Авито)' : 'сколько потратил всего'}? напиши число`);
       return;
     }
     if (act === 'del' || act === 'nn') {
@@ -387,7 +387,7 @@ async function onUpdate(u) {
     if (state.waitSum && fresh && sumNum(t)) {
       const mo = await money(), it = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: Date.now(), kind: state.waitSum, sum: sumNum(t) }; if (state.qty) it.qty = state.qty;
       mo.items.push(it); await sPut('money.json', mo);
-      if (it.kind === 'other' || it.kind === 'sale') {
+      if (it.kind === 'other') {
         await sPut('state.json', { waitNote: it.id, at: Date.now() });
         return void say(`${KIND[it.kind]} ${rub(it.sum)}
 ${it.kind === 'sale' ? 'что продал?' : 'на что?'} (одной строкой)`, { reply_markup: { inline_keyboard: [[{ text: 'пропустить', callback_data: `nn:${it.id}` }], [{ text: '❌ удалить', callback_data: `del:${it.id}` }]] } });
@@ -403,7 +403,7 @@ ${it.kind === 'sale' ? 'что продал?' : 'на что?'} (одной ст
     }
     await sPut('state.json', {}); state.waitSum = state.waitNote = null;
   }
-  if (t === '/spend') return void say('что записать?', { reply_markup: { inline_keyboard: [[{ text: KIND.tee, callback_data: 'exp:tee' }, { text: KIND.print, callback_data: 'exp:print' }], [{ text: KIND.pack, callback_data: 'exp:pack' }, { text: KIND.other, callback_data: 'exp:other' }], [{ text: '♻️ списать испорченную', callback_data: 'exp:loss' }]] } });
+  if (t === '/spend') return void say('что записать?', { reply_markup: { inline_keyboard: [[{ text: KIND.tee, callback_data: 'exp:tee' }, { text: KIND.print, callback_data: 'exp:print' }], [{ text: KIND.pack, callback_data: 'exp:pack' }, { text: KIND.other, callback_data: 'exp:other' }], [{ text: '💰 продал на Авито', callback_data: 'exp:sale' }], [{ text: '♻️ списать испорченную', callback_data: 'exp:loss' }]] } });
   if (state.waitTrack && t.startsWith('/')) await sPut('state.json', {}); // ушёл в команду → трек больше не ждём
   const tt = t.replace(/[\s-]/g, ''), isTrack = t === '-' || /^\d{6,20}$/.test(tt) || /^[A-Z]{2}\d{9}[A-Z]{2}$/i.test(tt); // сдэк: цифры, почта: 14 цифр или RA123456789RU
   if (state.waitTrack && (!isTrack || Date.now() - (state.at || 0) > 30 * 6e4)) { await sPut('state.json', {}); state.waitTrack = null; } // не трек или прошло 30 мин → это обычное сообщение
@@ -412,7 +412,7 @@ ${it.kind === 'sale' ? 'что продал?' : 'на что?'} (одной ст
     if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t.replace(/\s/g, '').toUpperCase(); delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅', { reply_markup: menu }); }
     return;
   }
-  if (t === '/start' || t === '/help') return void say('кнопки внизу:\n📋 заказы — что надо сделать\n📦 отправленные\n📊 месяц — итоги и отчёт\n➕ расход — записать закупку или трату\n\nчтобы найти заказ, пришли ник телеграма, телефон, почту, индекс, номер заказа или трек', { reply_markup: menu });
+  if (t === '/start' || t === '/help') return void say('кнопки внизу:\n📋 заказы — что надо сделать\n📦 отправленные\n📊 месяц — итоги и отчёт\n➕ расход — закупка, трата или продажа на Авито\n\nчтобы найти заказ, пришли ник телеграма, телефон, почту, индекс, номер заказа или трек', { reply_markup: menu });
   if (t === '/orders') { const v = await ordersView(0); return void say(v.text, { reply_markup: v.kb }); }
   if (t === '/sent') { const v = await sentView(0); return void say(v.text, { reply_markup: v.kb }); }
   if (t && !t.startsWith('/')) { // поиск: ник, телефон, почта, номер заказа, трек
