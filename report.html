@@ -53,7 +53,7 @@ body{padding:18px 18px 40px;max-width:520px;margin:0 auto}
 <script>
 var FN='https://functions.yandexcloud.net/d4e9o1sq0n3od7ua1bsr?a=report';
 var MON=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
-var KIND={tee:'👕 футболки',print:'🖨 печать',pack:'📦 упаковка',other:'🔹 другое',sale:'💰 продажа с Авито',loss:'♻️ списано'};
+var KIND={tee:'👕 футболки',print:'🖨 печать',pack:'📦 упаковка',other:'🔹 другое',sale:'💰 продажа с Авито',loss:'♻️ ушла без продажи'};
 var D=null,cur=null,app=document.getElementById('app');
 function rub(n){return (n<0?'−':'')+Math.round(Math.abs(n)).toLocaleString('ru-RU')+' ₽'}
 function mk(t){var d=new Date(t+3*36e5);return d.getUTCFullYear()*12+d.getUTCMonth()}
@@ -64,7 +64,7 @@ function first(){var f=D.now;Object.keys(D.m).forEach(function(k){f=Math.min(f,+
 function draw(){
   var f=first(),now=D.now,r=calc(cur),y=Math.floor(cur/12),m=cur%12;
   var out=r.in-r.net;
-  var rows=[['футболки с печатью',r.cogs],['списано',r.loss],['доставка',r.ship],['комиссия оплаты',r.fee],['налог 4%',r.tax],['упаковка',r.pack],['другое',r.other]].filter(function(x){return x[1]});
+  var rows=[['футболки с печатью',r.cogs],['ушли без продажи',r.loss],['доставка',r.ship],['комиссия оплаты',r.fee],['налог 4%',r.tax],['упаковка',r.pack],['другое',r.other]].filter(function(x){return x[1]});
   var mx=Math.max(r.in,out,1);
   var h='<div class="top"><button id="pv"'+(cur<=f?' disabled':'')+'>‹</button><b>'+MON[m]+(y!==Math.floor(now/12)?' '+y:'')+'</b><button id="nx"'+(cur>=now?' disabled':'')+'>›</button></div>';
   h+='<div class="net'+(r.net<0?' m':'')+'">'+rub(r.net)+'</div>';
@@ -73,7 +73,7 @@ function draw(){
   h+='<div class="box"><h2>деньги</h2><div class="row in"><span>пришло</span><span>'+rub(r.in)+'</span><i><s style="width:'+(r.in/mx*100)+'%"></s></i></div>';
   rows.forEach(function(x){h+='<div class="row"><span>'+x[0]+'</span><span>−'+rub(x[1])+'</span><i><s style="width:'+(x[1]/mx*100)+'%"></s></i></div>'});
   h+='<div class="tot"><span>заработал</span><span>'+rub(r.net)+'</span></div></div>';
-  h+='<div class="box"><h2>склад</h2><div class="all"><span>футболок</span><span>'+D.stockT+(D.avgT?' · по '+rub(D.avgT):'')+'</span></div><div class="all"><span>принтов</span><span>'+D.stockP+(D.avgP?' · по '+rub(D.avgP):'')+'</span></div><div class="all"><span>лежит деньгами</span><b>'+rub(D.stockVal)+'</b></div></div>';
+  h+='<div class="box"><h2>дома</h2><div class="all"><span>чистых футболок</span><span>'+D.stockT+(D.avgT?' · по '+rub(D.avgT):'')+'</span></div>'+(D.stockP>0?'<div class="all"><span>печать оплачена впрок</span><span>'+D.stockP+'</span></div>':'')+'<div class="all"><span>это деньгами</span><b>'+rub(D.stockVal)+'</b></div>'+(D.stockT<0?'<p class="sub" style="margin:8px 0 0">продано больше футболок, чем записано закупок</p>':'')+'</div>';
   var ms=[];for(var k=Math.max(f,now-5);k<=now;k++)ms.push(k);
   var cs=ms.map(calc),top=Math.max.apply(null,cs.map(function(c){return Math.max(c.in,Math.abs(c.net))}).concat([1]));
   h+='<div class="box"><h2>по месяцам</h2><div class="ch">';

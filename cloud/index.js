@@ -197,7 +197,8 @@ const MENU = { '📋 заказы': '/orders', '📦 отправленные': 
 const menu = { keyboard: [[{ text: '📋 заказы' }, { text: '📦 отправленные' }], [{ text: '📊 месяц' }, { text: '➕ расход' }]], resize_keyboard: true, is_persistent: true };
 
 // ---------- учёт: расходы и продажи вне сайта (money.json) ----------
-const KIND = { tee: '👕 футболки', print: '🖨 печать', pack: '📦 упаковка', other: '🔹 другое', sale: '💰 продажа с Авито', loss: '♻️ списано (брак/переделка)' };
+const KIND = { tee: '👕 футболки', print: '🖨 печать', pack: '📦 упаковка', other: '🔹 другое', sale: '💰 продажа с Авито', loss: '♻️ ушла без продажи' };
+const stockLine = (B) => `\n\nчистых футболок дома: ${B.stockT}` + (B.stockP > 0 ? `\nпечать оплачена впрок: ${B.stockP}` : '') + (B.stockT < 0 ? '\n⚠️ продано больше футболок, чем записано закупок' : '');
 const itemText = (i) => `${KIND[i.kind]}${QTY(i) ? ' ' + QTY(i) + ' шт' : ''}${i.sum ? ' · ' + rub(i.sum) : ''}`;
 const FEE = Number(env.ROBO_FEE || 0.03), TAX = 0.04;
 const REPORT_URL = env.REPORT_URL || 'https://tokywear.ru/report.html';
@@ -311,7 +312,7 @@ async function onUpdate(u) {
       const mo = await money(), it = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: Date.now(), kind: 'loss', qty: 1, sum: 0 };
       mo.items.push(it); await sPut('money.json', mo); await sPut('state.json', {});
       await tg('answerCallbackQuery', { callback_query_id: cq.id });
-      await say(`записал: ♻️ списана 1 футболка с принтом`, { reply_markup: { inline_keyboard: [[{ text: '❌ удалить', callback_data: `del:${it.id}` }]] } });
+      await say(`записал: ♻️ 1 футболка с принтом ушла без продажи`, { reply_markup: { inline_keyboard: [[{ text: '❌ удалить', callback_data: `del:${it.id}` }]] } });
       return;
     }
     if (act === 'exp' && KIND[inv]) {
@@ -403,7 +404,7 @@ ${it.kind === 'sale' ? 'что продал?' : 'на что?'} (одной ст
     }
     await sPut('state.json', {}); state.waitSum = state.waitNote = null;
   }
-  if (t === '/spend') return void say('что записать?', { reply_markup: { inline_keyboard: [[{ text: KIND.tee, callback_data: 'exp:tee' }, { text: KIND.print, callback_data: 'exp:print' }], [{ text: KIND.pack, callback_data: 'exp:pack' }, { text: KIND.other, callback_data: 'exp:other' }], [{ text: '💰 продал на Авито', callback_data: 'exp:sale' }], [{ text: '♻️ списать испорченную', callback_data: 'exp:loss' }]] } });
+  if (t === '/spend') return void say('что записать?', { reply_markup: { inline_keyboard: [[{ text: KIND.tee, callback_data: 'exp:tee' }, { text: KIND.print, callback_data: 'exp:print' }], [{ text: KIND.pack, callback_data: 'exp:pack' }, { text: KIND.other, callback_data: 'exp:other' }], [{ text: '💰 продал на Авито', callback_data: 'exp:sale' }], [{ text: '♻️ ушла без продажи (брак, обмен)', callback_data: 'exp:loss' }]] } });
   if (state.waitTrack && t.startsWith('/')) await sPut('state.json', {}); // ушёл в команду → трек больше не ждём
   const tt = t.replace(/[\s-]/g, ''), isTrack = t === '-' || /^\d{6,20}$/.test(tt) || /^[A-Z]{2}\d{9}[A-Z]{2}$/i.test(tt); // сдэк: цифры, почта: 14 цифр или RA123456789RU
   if (state.waitTrack && (!isTrack || Date.now() - (state.at || 0) > 30 * 6e4)) { await sPut('state.json', {}); state.waitTrack = null; } // не трек или прошло 30 мин → это обычное сообщение
@@ -433,8 +434,8 @@ ${it.kind === 'sale' ? 'что продал?' : 'на что?'} (одной ст
   if (t === '/month') {
     const B = books(await allOrders(), (await money()).items), r = B.m[mkey(Date.now())] || { n: 0, in: 0, ship: 0, fee: 0, tax: 0, cogs: 0, loss: 0, pack: 0, other: 0, net: 0 };
     const L = (a, v) => v ? `\n${a}: −${rub(v)}` : '';
-    return void say(`<b>этот месяц</b>\nпродано: ${r.n}\nпришло: ${rub(r.in)}` + L('футболки с печатью', r.cogs) + L('списано', r.loss) + L('доставка', r.ship) + L('комиссия', r.fee) + L('налог', r.tax) + L('упаковка', r.pack) + L('другое', r.other)
-      + `\n<b>заработал: ${r.net < 0 ? '−' : ''}${rub(Math.abs(r.net))}</b>` + `\n\nна складе: футболок ${B.stockT}, принтов ${B.stockP}` + (B.unit ? '' : '\n⚠️ закупок пока нет, футболки и печать не вычтены'),
+    return void say(`<b>этот месяц</b>\nпродано: ${r.n}\nпришло: ${rub(r.in)}` + L('футболки с печатью', r.cogs) + L('ушли без продажи', r.loss) + L('доставка', r.ship) + L('комиссия', r.fee) + L('налог', r.tax) + L('упаковка', r.pack) + L('другое', r.other)
+      + `\n<b>заработал: ${r.net < 0 ? '−' : ''}${rub(Math.abs(r.net))}</b>` + stockLine(B) + (B.unit ? '' : '\n⚠️ закупок пока нет, футболки и печать не вычтены'),
       { reply_markup: { inline_keyboard: [[{ text: '📊 подробный отчёт', web_app: { url: REPORT_URL } }]] } });
   }
 }
