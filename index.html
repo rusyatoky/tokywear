@@ -221,7 +221,7 @@ function order(id,size){
  $('#idx').oninput=async e=>{const v=e.target.value.replace(/\D/g,'').slice(0,6);e.target.value=v;ship=0;
   if(v.length<6){upd();return} const q=++pq;upd('считаем…');
   try{const r=await fetch(API+'?a=pochta&to='+v).then(r=>r.json());if(q!=pq)return;
-   if(r.price){ship=r.price;upd()}else upd('индекс не найден')}catch(_){if(q==pq)upd('не получилось посчитать')}};
+   if(r.price){ship=r.price;upd()}else upd('индекс не найден')}catch(_){if(q==pq)upd('почта сейчас не отвечает: выбери сдэк или напиши нам в телеграм')}};
  $('#f').onsubmit=async e=>{e.preventDefault();
   const o=Object.fromEntries(new FormData(e.target));
   if(way=='cdek'&&o.reg&&!ship){toast('в этот регион только почтой россии');return}
@@ -243,8 +243,12 @@ function order(id,size){
   if(way=='pochta'&&!ship){toast(o.index.length<6?'проверь индекс: в нём 6 цифр':'индекс не нашёлся, проверь его');return}
   if(way=='pochta'&&!(D(o.paddr)&&W(o.paddr)>=1)){toast('напиши адрес полностью: город, улица, дом, квартира');return}
   const btn=$('#go');btn.disabled=true;btn.textContent='секунду…';
-  let pay;try{const r=await fetch(API+'?a=pay',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({id:p.id,size,ship:way,reg:o.reg,index:o.index,addr:way=='cdek'?o.addr:o.paddr,name:o.name,phone:o.phone,email:o.email,tg:o.tg,comment:o.comment,src:SRC})});pay=await r.json()}catch(_){pay={error:'нет связи'}}
-  if(!pay.sig){btn.disabled=false;btn.textContent='перейти к оплате';toast(pay.error=='оплата ещё не настроена'?'оплата скоро заработает, напиши нам в телеграм @'+TG:(pay.error||'ошибка, попробуй ещё раз'));return}
+  let pay;try{const r=await fetch(API+'?a=pay',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({id:p.id,size,ship:way,reg:o.reg,index:o.index,addr:way=='cdek'?o.addr:o.paddr,name:o.name,phone:o.phone,email:o.email,tg:o.tg,comment:o.comment,src:SRC})});pay=await r.json().catch(()=>({}));if(r.status>=500)pay.down=1}catch(_){pay={error:'нет связи'}}
+  if(!pay.sig){btn.disabled=false;btn.textContent='перейти к оплате';
+   if(pay.error&&pay.error!='нет связи'&&!pay.down){toast(pay.error=='оплата ещё не настроена'?'оплата скоро заработает, напиши нам в телеграм @'+TG:pay.error);return}
+   // сервер оплаты не ответил: не теряем покупателя, даём написать нам
+   let x=$('#payerr');if(!x){x=document.createElement('div');x.id='payerr';x.style.cssText='margin-top:14px;font-size:14px;line-height:1.5';btn.after(x)}
+   x.innerHTML=`оплата сейчас не отвечает. попробуй ещё раз через пару минут или <a href="https://t.me/${TG}" target="_blank" rel="noopener" style="text-decoration:underline">напиши нам в телеграм @${TG}</a>, оформим заказ вручную`;return}
   const f=document.createElement('form');f.method='POST';f.action='https://auth.robokassa.ru/Merchant/Index.aspx';
   const v={MerchantLogin:pay.login,OutSum:pay.sum,InvId:pay.inv,Description:`Изготовление футболки ${p.name} ${size} по заказу`.slice(0,100),SignatureValue:pay.sig,Email:o.email,Culture:'ru'};
   if(pay.receipt)v.Receipt=pay.receipt;
