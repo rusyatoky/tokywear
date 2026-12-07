@@ -88,7 +88,7 @@ async function reconcile() {
   const keys = (await sList('orders/')).filter(k => { const n = Number(k.slice(7, -5)); const age = (nowInv - n + 1e9) % 1e9; return age > 180 && age < 3 * 86400; });
   const os = (await Promise.all(keys.map(k => sGet(k).catch(() => null)))).filter(Boolean);
   for (const o of os.filter(o => o.status === 'paid' && o.notified === false)) { // оплачен, а сообщение не ушло
-    try { await say(card(o), { reply_markup: kb(o) }); o.notified = true; await putOrder(o); } catch (e) {}
+    try { await say(short(o), { reply_markup: more(o) }); o.notified = true; await putOrder(o); } catch (e) {}
   }
   if (!env.ROBO_PASS2 || env.ROBO_TEST === '1') return; // в тестовом режиме Robokassa про заказы не отвечает
   const pend = os.filter(o => o.status === 'pending').slice(-8); // не больше 8 за раз, чтобы уложиться по времени
@@ -102,7 +102,7 @@ async function markPaid(o, sum, note) {
   if (Math.abs(o.paid - o.sum) > 0.5) o.note = `⚠️ оплачено ${sum}, а ждали ${o.sum}`;
   if (note) o.note = (o.note ? o.note + '\n' : '') + note;
   o.notified = false; await putOrder(o); // сначала сохраняем заказ, потом сообщение
-  try { await say(card(o), { reply_markup: kb(o) }); o.notified = true; await putOrder(o); }
+  try { await say(short(o), { reply_markup: more(o) }); o.notified = true; await putOrder(o); }
   catch (e) { console.error('notify', e); } // не вышло — сверка повторит
 }
 
@@ -176,6 +176,15 @@ function card(o) {
   if (o.note) L.push('', `📝 ${esc(o.note)}`);
   return L.filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n').replace(/\n\n+$/,'');
 }
+// короткое уведомление о новом заказе; подробности и действия по кнопке
+function short(o) {
+  const dl = (o.paidAt || o.created) + SEND_DAYS * 864e5;
+  return `🆕 <b>${esc(o.title.split(' ')[0])} ${esc(o.size)}</b> · ${rub(o.sum)} · ${o.way === 'pochta' ? 'почта' : 'сдэк'}\nотправить до ${dayW(dl)}` + (o.note ? `\n📝 ${esc(o.note)}` : '');
+}
+const more = (o) => ({ inline_keyboard: [[{ text: 'подробнее', callback_data: `open:${o.inv}` }]] });
+// постоянные кнопки внизу вместо команд
+const MENU = { '📋 заказы': '/orders', '📦 отправленные': '/sent', '📊 месяц': '/month' };
+const menu = { keyboard: [[{ text: '📋 заказы' }, { text: '📦 отправленные' }, { text: '📊 месяц' }]], resize_keyboard: true, is_persistent: true };
 function kb(o) {
   const b = [];
   if (o.status === 'paid') b.push([{ text: '🟡 Футболка заказана', callback_data: `tee:${o.inv}` }, { text: '🖨 В печать', callback_data: `print:${o.inv}` }]);
@@ -252,19 +261,20 @@ async function onUpdate(u) {
     return;
   }
 
-  const t = (msg.text || '').trim();
+  let t = (msg.text || '').trim();
+  if (MENU[t.toLowerCase()]) t = MENU[t.toLowerCase()];
   const state = (await sGet('state.json')) || {};
   if (state.waitTrack && t.startsWith('/')) await sPut('state.json', {}); // ушёл в команду → трек больше не ждём
   if (state.waitTrack && t && !t.startsWith('/')) {
     const o = await getOrder(state.waitTrack); await sPut('state.json', {});
-    if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t; delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅'); }
+    if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t; delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅', { reply_markup: menu }); }
     return;
   }
-  if (t === '/start' || t === '/help') return void say('команды:\n/orders — актуальные заказы\n/sent — отправленные\n/month — итоги месяца\n/all — последние 10 заказов\n\nчтобы найти заказ, просто пришли ник телеграма, телефон, почту, индекс, номер заказа или трек');
+  if (t === '/start' || t === '/help') return void say('кнопки внизу:\n📋 заказы — что надо сделать\n📦 отправленные\n📊 месяц — итоги\n\nчтобы найти заказ, пришли ник телеграма, телефон, почту, индекс, номер заказа или трек', { reply_markup: menu });
   if (t === '/orders') {
     const dl = (o) => (o.paidAt || o.created) + SEND_DAYS * 864e5;
     const os = (await allOrders()).filter(o => OPEN.includes(o.status)).sort((a, b) => dl(a) - dl(b) || (STEP[a.status] || 0) - (STEP[b.status] || 0));
-    if (!os.length) return void say('актуальных заказов нет 👌');
+    if (!os.length) return void say('актуальных заказов нет 👌', { reply_markup: menu });
     const btn = (o, i) => `${i + 1}. ${ST[o.status].split(' ')[0]} ${o.title.split(' ')[0]} ${o.size} · ${o.way === 'pochta' ? 'почта' : 'сдэк'} · до ${dayW(dl(o))}${dl(o) < Date.now() ? ' ❗' : ''}`;
     return void say(`<b>актуально: ${os.length}</b>\n\n🆕 новый · 🟡 футболка заказана · 🖨 в печати`, { reply_markup: { inline_keyboard:
       os.slice(0, 30).map((o, i) => [{ text: btn(o, i), callback_data: `open:${o.inv}` }]) } });
@@ -281,7 +291,7 @@ async function onUpdate(u) {
       || (dg.length >= 7 && String(o.phone || '').replace(/\D/g, '').slice(-10).endsWith(dg.slice(-10)))
       || (q.length >= 3 && [o.email, o.tg].some(v => String(v || '').toLowerCase().includes(q)));
     const os = (await allOrders()).filter(o => o.status !== 'pending' && hit(o)).sort((a, b) => b.paidAt - a.paidAt).slice(0, 10);
-    if (!os.length) return void say('ничего не нашёл. ищу по нику телеграма, телефону, почте, индексу, номеру заказа или треку');
+    if (!os.length) return void say('ничего не нашёл. ищу по нику телеграма, телефону, почте, индексу, номеру заказа или треку', { reply_markup: menu });
     if (os.length === 1) return void say(card(os[0]), { reply_markup: kb(os[0]) });
     return void say(`нашёл ${os.length}:\n\n` + os.map(o => `${ST[o.status].split(' ')[0]} ${esc(o.title.split(' ')[0])} ${o.size} · ${esc(o.name)} · ${dayW(o.paidAt)}`).join('\n'),
       { reply_markup: { inline_keyboard: os.map(o => [{ text: `${o.title.split(' ')[0]} ${o.size} · ${o.name.split(' ')[0]} №${o.inv}`.slice(0, 60), callback_data: `open:${o.inv}` }]) } });
