@@ -71,6 +71,38 @@ const getOrder = (inv) => sGet(oKey(inv));
 const putOrder = (o) => sPut(oKey(o.inv), o);
 async function allOrders() { const ks = await sList('orders/'); return (await Promise.all(ks.map(k => sGet(k)))).filter(Boolean); }
 
+// ---------- сверка с Robokassa ----------
+// Если уведомление об оплате (ResultURL) не дошло (облако лежало и т.п.), заказ остался бы «ждёт оплаты».
+// Поэтому раз в 10 минут спрашиваем Robokassa (OpStateExt) про свежие неоплаченные заказы (до 3 суток).
+async function roboState(inv) {
+  const u = `https://auth.robokassa.ru/Merchant/WebService/Service.asmx/OpStateExt?MerchantLogin=${LOGIN}&InvoiceID=${inv}&Signature=${md5(`${LOGIN}:${inv}:${env.ROBO_PASS2}`)}`;
+  const x = await (await fetch(u, { signal: AbortSignal.timeout(8000) })).text();
+  const res = (x.match(/<Result>[\s\S]*?<Code>(\d+)<\/Code>/) || [])[1];
+  const st = (x.match(/<State>[\s\S]*?<Code>(\d+)<\/Code>/) || [])[1];
+  const sum = (x.match(/<OutSum>([\d.,]+)<\/OutSum>/) || [])[1];
+  return { res: Number(res), state: Number(st), sum: sum ? Number(sum.replace(',', '.')) : null };
+}
+async function reconcile() {
+  if (!env.ROBO_PASS2 || env.ROBO_TEST === '1') return 0; // в тестовом режиме Robokassa про заказы не отвечает
+  const nowInv = Math.floor(Date.now() / 1000) % 1e9;
+  const keys = (await sList('orders/')).filter(k => { const n = Number(k.slice(7, -5)); const age = (nowInv - n + 1e9) % 1e9; return age > 180 && age < 3 * 86400; });
+  let found = 0;
+  for (const k of keys) {
+    const o = await sGet(k);
+    if (!o || o.status !== 'pending') continue;
+    let r; try { r = await roboState(o.inv); } catch (e) { continue; }
+    if (r.res === 0 && r.state === 100) { await markPaid(o, r.sum ?? o.sum, '⚠️ уведомление от Robokassa не дошло, оплату нашла сверка. проверь в кабинете.'); found++; }
+  }
+  return found;
+}
+async function markPaid(o, sum, note) {
+  o.status = 'paid'; o.paidAt = Date.now(); o.paid = Number(sum);
+  if (Math.abs(o.paid - o.sum) > 0.5) o.note = `⚠️ оплачено ${sum}, а ждали ${o.sum}`;
+  if (note) o.note = (o.note ? o.note + '\n' : '') + note;
+  await putOrder(o);
+  await say(card(o), { reply_markup: kb(o) });
+}
+
 // ---------- Telegram ----------
 // С 7.12 облако не достаёт до мостика (workers.dev), а мостик до облака достаёт.
 // Поэтому бот ничего не шлёт в Telegram сам: в вебхуке отдаёт вызовы мостику в ответе,
@@ -293,10 +325,7 @@ exports.handler = async (ev, ctx) => {
       if (!good) return { statusCode: 400, body: 'bad sign' };
       const o = await getOrder(p.InvId);
       if (o && o.status === 'pending') {
-        o.status = 'paid'; o.paidAt = Date.now(); o.paid = Number(p.OutSum);
-        if (Math.abs(o.paid - o.sum) > 0.5) o.note = `⚠️ оплачено ${p.OutSum}, а ждали ${o.sum}`;
-        await putOrder(o);
-        await say(card(o), { reply_markup: kb(o) });
+        await markPaid(o, p.OutSum);
       } else if (!o) await say(`⚠️ пришла оплата ${esc(p.OutSum)} ₽ по заказу ${esc(p.InvId)}, но заказа нет в базе. проверь в кабинете Robokassa.`);
       return { statusCode: 200, headers: { 'Content-Type': 'text/plain' }, body: `OK${p.InvId}` };
     }
@@ -315,6 +344,7 @@ exports.handler = async (ev, ctx) => {
       const hs = ev.headers || {};
       const got = hs['X-Telegram-Bot-Api-Secret-Token'] || hs['x-telegram-bot-api-secret-token'];
       if (!env.TG_SECRET || got !== env.TG_SECRET) return { statusCode: 403, body: '' };
+      if (new Date().getUTCMinutes() % 10 === 0) { try { await reconcile(); } catch (e) { console.error('reconcile', e); } }
       const calls = (await sGet('outbox.json')) || [];
       if (calls.length) await sPut('outbox.json', []);
       return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: env.BOT_TOKEN, calls }) };
