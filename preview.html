@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ORZUE</title>
+<meta name="description" content="toky. футболки с аниме-принтами. плотный хлопок 250 г, оверсайз, печать на спине и груди.">
+<link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png"><link rel="icon" type="image/png" sizes="512x512" href="img/favicon-512.png"><link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<style>
+@font-face{font-family:Dela;src:url(fonts/DelaGothicOne.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Inter;src:url(fonts/InterTight.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--r:#D94A36;--w:#F1ECE4;--b:#111;--g:#8c877f;--l:#2a2826}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--b);color:var(--w);font-family:Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{min-height:100vh;display:flex;flex-direction:column}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.cap{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--g)}
+header{position:sticky;top:0;z-index:5;background:rgba(17,17,17,.92);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:space-between;padding:12px max(18px,calc((100% - 1200px)/2 + 18px));border-bottom:1px solid var(--l)}
+header img{height:46px;display:block}
+header nav{display:flex;gap:22px}
+header nav a{font-size:12px;color:#F1ECE4;text-decoration:none}
+@media(min-width:900px){header{padding-top:16px;padding-bottom:16px}header img{height:58px}header nav a{font-size:13px}}
+main{flex:1;width:100%;max-width:1200px;margin:0 auto}
+.hero{padding:34px 18px 26px;border-bottom:1px solid var(--l)}
+.hero h1{font-family:Dela;font-weight:400;font-size:clamp(30px,8vw,64px);line-height:1.02;letter-spacing:-.01em}
+.hero h1 span{color:#8c877f}
+.hero .cap::before{content:"";display:inline-block;width:8px;height:8px;background:var(--r);margin-right:8px;vertical-align:1px}
+.hero p{margin-top:14px;max-width:460px;color:#cfc9c0;font-size:15px;line-height:1.5}
+.bar{display:flex;justify-content:space-between;align-items:baseline;padding:22px 18px 12px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--l);border-top:1px solid var(--l);border-bottom:1px solid var(--l)}
+@media(min-width:800px){.grid{grid-template-columns:repeat(3,1fr)}}
+.card{background:var(--b);display:block;padding-bottom:16px}
+.card .ph{aspect-ratio:4/5;overflow:hidden;position:relative}
+.card .ph,.gal,.conf .im{background:radial-gradient(ellipse at 50% 45%,#4c4c4c 0%,#383838 55%,#292929 100%)}
+.card .ph img{width:100%;height:100%;object-fit:cover;display:block;transition:opacity .35s}
+.card .ph img+img{position:absolute;inset:0;opacity:0}
+@media(hover:hover){.card:hover .ph img+img{opacity:1}.card:hover .ph img:first-child{opacity:0}}
+.card .nm{padding:12px 12px 0;font-weight:700;font-size:14px}
+.card .nm small{display:block;font-weight:500;color:var(--g);font-size:12px;margin-top:3px}
+.card .pr{padding:6px 12px 0;font-weight:800;font-size:15px}
+.soon .ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;text-align:center;background:#202124}
+.soon strong{font-family:Dela;font-size:clamp(16px,3.8vw,22px);font-weight:400;line-height:1.3;color:var(--w)}
+.soon span{color:#f18a7b;font-size:13px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+@media(min-width:800px){.soon{grid-column:1/-1;padding-bottom:0}.soon .ph{aspect-ratio:auto;min-height:110px}}
+.info{display:grid;grid-template-columns:1fr;gap:1px;background:var(--l);margin-top:40px}
+@media(min-width:800px){.info{grid-template-columns:repeat(3,1fr)}}
+.info div{background:var(--b);padding:22px 18px}
+.info b{display:block;font-family:Dela;font-weight:400;font-size:17px;margin:8px 0 6px}
+.info p{color:#bdb7ae;font-size:14px;line-height:1.5}
+/* product */
+.pg{display:grid;grid-template-columns:1fr}
+@media(min-width:900px){.pg{grid-template-columns:1.2fr 1fr;gap:28px;padding:18px}}
+.gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.gal::-webkit-scrollbar{display:none}
+.gal img{flex:0 0 100%;width:100%;aspect-ratio:4/5;object-fit:contain;background:#0b0b0b;scroll-snap-align:start}
+img.studio{-webkit-mask:var(--photo-mask) center/100% 100% no-repeat;mask:var(--photo-mask) center/100% 100% no-repeat}
+.dots{display:flex;justify-content:center}
+.dots button{display:grid;place-items:center;width:26px;height:26px}
+.dots button::before{content:'';width:6px;height:6px;background:var(--l)}
+.dots button[aria-current="true"]::before{background:var(--w)}
+.pi{padding:8px 18px 30px}
+.pi h1{font-family:Dela;font-weight:400;font-size:28px;line-height:1.1;margin-top:6px}
+.pi .price{font-size:22px;font-weight:800;margin:12px 0 22px}
+.sizes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 8px}
+.sizes button{border:1.5px solid var(--l);padding:13px 0;font-weight:800;font-size:15px}
+.ways{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ways button{border:1.5px solid var(--l);padding:13px;font-weight:700;font-size:14px}
+.ways button.on{border-color:var(--w);background:var(--w);color:var(--b)}
+.sizes button.on{border-color:var(--w);background:var(--w);color:var(--b)}
+.lnk{font-size:13px;color:var(--g);text-decoration:underline;text-underline-offset:3px}
+.btn{display:block;width:100%;background:var(--r);color:#fff;font-weight:800;font-size:15px;letter-spacing:.06em;text-transform:uppercase;padding:17px;margin-top:18px;text-align:center}
+.btn:disabled{opacity:.4}
+.btn.ghost{background:none;border:1.5px solid var(--w);color:var(--w)}
+.back{display:block;margin:36px 18px 40px;padding:14px;border:1.5px solid var(--l);color:var(--g);text-align:center;font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;width:calc(100% - 36px);max-width:400px}
+.back:hover{border-color:var(--w);color:var(--w)}
+.acc{border-top:1px solid var(--l);margin-top:26px}
+.acc details{border-bottom:1px solid var(--l)}
+.acc summary{list-style:none;padding:16px 0;font-weight:700;font-size:14px;display:flex;justify-content:space-between;cursor:pointer}
+.acc summary::after{content:"+";color:var(--g)}.acc details[open] summary::after{content:"–"}
+.acc p,.acc ul{color:#bdb7ae;font-size:14px;line-height:1.6;padding-bottom:16px}
+.acc ul{padding-left:18px}
+.acc img{width:100%;display:block;padding-bottom:16px}
+/* order */
+.of{padding:24px 18px 40px;max-width:560px;margin:0 auto}
+.of h1{font-family:Dela;font-weight:400;font-size:26px;margin-bottom:18px}
+.sum{display:flex;gap:14px;align-items:center;border:1px solid var(--l);padding:10px;margin-bottom:22px}
+.sum img{width:64px;height:80px;object-fit:cover}
+.sum b{display:block}
+.conf{border:1px solid var(--l);margin-bottom:22px}
+.conf .im{display:grid;grid-template-columns:1fr 1fr;gap:1px}
+.conf .im img{width:100%;aspect-ratio:4/5;object-fit:contain;background:#0b0b0b;display:block}
+.conf dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;padding:14px;font-size:14px}
+.conf dt{color:var(--g)}.conf dd{margin:0;font-weight:600}
+.chk{display:flex;gap:12px;align-items:flex-start;border-top:1px solid var(--l);padding:14px;margin:0;font-size:14px;line-height:1.45;cursor:pointer}
+.chk input{width:22px;height:22px;flex:0 0 22px;margin:0;accent-color:var(--r);padding:0}
+label{display:block;margin-top:16px}
+label span{display:block;margin-bottom:7px}
+input,textarea,select{width:100%;background:#1a1918;border:1.5px solid var(--l);color:var(--w);font:inherit;font-size:16px;padding:13px 12px;border-radius:0;outline:none}
+input:focus,textarea:focus{border-color:var(--w)}
+.tot{border-top:1px solid var(--l);margin-top:22px;padding-top:14px;font-size:14px;color:#cfc9c0;line-height:1.9}
+.tot div{display:flex;justify-content:space-between}
+.tot .all{color:var(--w);font-weight:800;font-size:17px}
+.note{font-size:12px;color:var(--g);line-height:1.5;margin-top:12px}
+footer{border-top:1px solid var(--l);padding:28px 18px 40px;display:grid;gap:18px;font-size:13px;color:var(--g)}
+footer .soc{display:flex;flex-wrap:wrap;gap:10px 18px;color:var(--w);font-weight:700}
+footer img{height:46px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--w);color:var(--b);padding:12px 16px;font-weight:700;font-size:14px;display:none}
+dialog::backdrop{background:rgba(0,0,0,.8)}
+</style></head>
+<body><div style="background:#D94A36;color:white;text-align:center;padding:8px;font-size:12px">PREVIEW · ТЕСТОВАЯ ВЕРСИЯ — заявки не отправляются</div>
+<header><a href="#/"><img src="img/toky_logo_white.svg" alt="toky"></a>
+<nav class="cap"><a href="legal.html#delivery">доставка</a></nav></header>
+<main id="app"></main>
+<footer>
+<img src="img/toky_logo_red.svg" alt="">
+<div class="soc"><a href="https://t.me/orzueman" target="_blank" rel="noopener" id="tg">telegram</a><a href="https://www.avito.ru/user/53e529ff55b64eee948d04061b5a1a0a/profile" target="_blank" rel="noopener" id="av">авито</a></div>
+<div>печатаем под заказ в москве. доставка сдэк и почтой россии. из снг? напиши в <a href="https://t.me/orzueman" target="_blank" rel="noopener" style="text-decoration:underline">телеграм</a></div>
+<div><a href="https://t.me/orzueman" target="_blank" rel="noopener">@orzueman</a></div>
+<div class="soc" style="font-weight:500;color:var(--g)"><a href="legal.html#offer">оферта</a><a href="legal.html#delivery">доставка и возврат</a><a href="legal.html#privacy">персональные данные</a><a href="legal.html#req">реквизиты</a></div>
+<div style="font-size:10px;color:#5f5b55;margin-top:6px">самозанятый Токторбаев Руслан Уланбекович · ИНН 245015827690 · Москва</div>
+</footer>
+<div class="toast" id="toast"></div>
+<script>
+// откуда пришёл покупатель: ссылка tokywear.ru/?s=vk или по referrer; запоминаем первый источник на 30 дней
+const SRC=(()=>{const L={vk:'vk',vkontakte:'vk',tt:'tiktok',tiktok:'tiktok',ig:'instagram',insta:'instagram',instagram:'instagram',yt:'youtube',youtube:'youtube',tg:'telegram',telegram:'telegram',avito:'avito'};
+ try{const q=new URLSearchParams(location.search);let v=(q.get('s')||q.get('utm_source')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,20);
+  if(v)v=L[v]||v;else{const r=document.referrer;let h='';try{h=new URL(r).hostname}catch(_){}
+   if(h&&!h.endsWith('tokywear.ru')){v=/vk\.(com|ru)|vkvideo/.test(h)?'vk':/tiktok/.test(h)?'tiktok':/instagram/.test(h)?'instagram':/youtube|youtu\.be/.test(h)?'youtube':/t\.me|telegram/.test(h)?'telegram':/avito/.test(h)?'avito':/yandex|google|bing|duckduckgo/.test(h)?'поиск':h.replace(/^www\./,'').slice(0,20)}}
+  const old=JSON.parse(localStorage.getItem('toky_src')||'null');
+  if(old&&Date.now()-old.t<30*864e5)return old.v;
+  if(v){localStorage.setItem('toky_src',JSON.stringify({v,t:Date.now()}));return v}
+ }catch(_){}return ''})();
+// доставка СДЭК по зонам (тарифы СДЭК из Москвы 6.12.2026 с запасом, см. data/), до подключения виджета СДЭК
+const ZONE={"msk": 290, "mo": 350, "spb": 350, "c": 420, "s": 490, "k": 550, "u": 550, "n": 550, "kr": 690, "kg": 890, "sib": 750, "irk": 990, "dv": 1100, "far": 0};
+const REG=[["Москва", "msk"], ["Московская область", "mo"], ["Санкт-Петербург", "spb"], ["Ленинградская область", "spb"], ["Адыгея", "s"], ["Алтай (Республика)", "sib"], ["Алтайский край", "sib"], ["Амурская область", "dv"], ["Архангельская область", "n"], ["Астраханская область", "s"], ["Башкортостан", "u"], ["Белгородская область", "c"], ["Брянская область", "c"], ["Бурятия", "far"], ["Владимирская область", "c"], ["Волгоградская область", "s"], ["Вологодская область", "n"], ["Воронежская область", "c"], ["Дагестан", "k"], ["Еврейская АО", "dv"], ["Забайкальский край", "far"], ["Ивановская область", "c"], ["Ингушетия", "k"], ["Иркутская область", "irk"], ["Кабардино-Балкария", "k"], ["Калининградская область", "kg"], ["Калмыкия", "s"], ["Калужская область", "c"], ["Камчатский край", "far"], ["Карачаево-Черкесия", "k"], ["Карелия", "n"], ["Кемеровская область", "sib"], ["Кировская область", "c"], ["Коми", "n"], ["Костромская область", "c"], ["Краснодарский край", "s"], ["Красноярский край", "sib"], ["Крым и Севастополь", "kr"], ["Курганская область", "u"], ["Курская область", "c"], ["Липецкая область", "c"], ["Магаданская область", "far"], ["Марий Эл", "c"], ["Мордовия", "c"], ["Мурманская область", "n"], ["Ненецкий АО", "far"], ["Нижегородская область", "c"], ["Новгородская область", "c"], ["Новосибирская область", "sib"], ["Омская область", "sib"], ["Оренбургская область", "u"], ["Орловская область", "c"], ["Пензенская область", "c"], ["Пермский край", "u"], ["Приморский край", "dv"], ["Псковская область", "c"], ["Ростовская область", "c"], ["Рязанская область", "c"], ["Самарская область", "c"], ["Саратовская область", "s"], ["Сахалинская область", "far"], ["Свердловская область", "u"], ["Северная Осетия", "k"], ["Смоленская область", "c"], ["Ставропольский край", "s"], ["Тамбовская область", "c"], ["Татарстан", "c"], ["Тверская область", "c"], ["Томская область", "sib"], ["Тульская область", "c"], ["Тыва", "far"], ["Тюменская область", "u"], ["Удмуртия", "u"], ["Ульяновская область", "c"], ["Хабаровский край", "dv"], ["Хакасия", "sib"], ["Ханты-Мансийский АО", "far"], ["Челябинская область", "u"], ["Чечня", "k"], ["Чувашия", "c"], ["Чукотка", "far"], ["Якутия", "far"], ["Ямало-Ненецкий АО", "far"], ["Ярославская область", "c"]];
+const shipOf=r=>{const x=REG.find(q=>q[0]==r);return x?ZONE[x[1]]:0};
+// оплата Robokassa: подпись = md5("toky:СУММА::Пароль#1"), считается заранее, сам пароль на сайт не попадает
+// сумму, номер заказа и подпись Robokassa считает облачная функция (API); заказ приходит в Telegram-бот после оплаты
+const API='https://functions.yandexcloud.net/d4e9o1sq0n3od7ua1bsr';
+const ORDER_MAIL='ggllss@bk.ru'; // почта для связи
+const TG='orzueman'; // ник телеграма для клиентов, без @
+const TGA=`<a class="lnk" href="https://t.me/${TG}" target="_blank" rel="noopener">телеграм</a>`;
+const ONLINE_PAYMENT_ENABLED=false;
+const P=[
+ {id:'nino',name:'Нино Накано',no:'02',price:2490,img:['img/nino-back-studio.jpg','img/nino-front-studio.jpg','img/nino_back.jpg','img/nino_chest.jpg'],
+  txt:'Вторая из пятерняшек. Большой принт на спине, карточки с эмоциями и подпись, на груди маленькая карточка с именем.'},
+ {id:'miku',name:'Мику Накано',no:'03',price:2490,img:['img/miku-back-studio.jpg','img/miku-front-studio.jpg','img/miku_back_v2.jpg','img/miku_chest_v2.jpg'],
+  txt:'Третья из пятерняшек. Зимний принт на спине, на груди чиби Мику и имя катаканой.'},
+ {id:'itsuki',name:'Ицуки Накано',no:'05',price:2490,img:['img/itsuki-back-studio.jpg','img/itsuki-front-studio.jpg','img/itsuki_back.jpg','img/itsuki_chest.jpg'],
+  txt:'Пятая из пятерняшек. Принт в клетку и звёзды на спине, на груди чиби Ицуки.'},
+];
+const SIZES=['S','M','L','XL'];
+const $=s=>document.querySelector(s), app=$('#app'), rub=n=>n.toLocaleString('ru-RU')+' ₽';
+const BASE=`<p>Чёрная оверсайз, 100% хлопок, 250 г/м². Печать DTF: спина и грудь.</p>`;
+function productPhoto(src,alt){
+ const mask=src.endsWith('-studio.jpg')?` class="studio" style="--photo-mask:url('${src.replace(/\.jpg$/,'.mask.png')}')"`:'';
+ return `<img src="${src}" alt="${alt}"${mask}>`;
+}
+function home(){
+ app.innerHTML=`<section class="hero"><div class="cap">коллекция 01 · пятерняшки</div>
+ <h1>пять сестёр.<br><span>пять футболок.</span></h1>
+ <p>Плотный чёрный хлопок, свободная посадка, большой принт на спине. Делаем под заказ, 5–7 дней.</p></section>
+ <div class="bar"><span class="cap">все модели</span><span class="cap">${P.length} шт</span></div>
+ <div class="grid">${P.map(p=>`<a class="card" href="#/p/${p.id}"><div class="ph">${productPhoto(p.img[0],p.name)}${productPhoto(p.img[1],'')}</div>
+ <div class="nm">${p.name}<small>футболка оверсайз · ${p.no}</small></div><div class="pr">${rub(p.price)}</div></a>`).join('')}${P.length%2?`<div class="card soon"><div class="ph"><strong>Ичика и Ёцуба</strong><span>Скоро</span></div></div>`:''}</div>
+
+ ${infoBlocks()}`;
+}
+function infoBlocks(){return `<div class="info">
+ <div><span class="cap">ткань</span><b>250 г, 100% хлопок</b><p>Плотная, не просвечивает и держит форму. Оверсайз с опущенным плечом.</p></div>
+ <div><span class="cap">печать</span><b>DTF, спина и грудь</b><p>Яркие цвета и чёткие края. Стирать наизнанку, гладить с изнанки.</p></div>
+ <div><span class="cap">доставка</span><b>СДЭК или Почта России</b><p>Печатаем под заказ 5–7 дней и отправляем в пункт СДЭК или на почту. ${ONLINE_PAYMENT_ENABLED?'Цена доставки видна при оформлении.':'Стоимость доставки уточним в Telegram.'} Из СНГ? Напиши в ${TGA}, посчитаем доставку.</p></div></div>`}
+let sel={};
+function product(id){
+ const p=P.find(x=>x.id==id); if(!p) return home();
+ app.innerHTML=`<div class="pg"><div><div class="gal" id="gal">${p.img.map((src,i)=>productPhoto(src,`${p.name}, ${i%2?'вид спереди':'вид со спины'}`)).join('')}</div>
+ <div class="dots" id="dots">${p.img.map((_,i)=>`<button type="button" aria-label="Фото ${i+1}" aria-current="${i===0}"></button>`).join('')}</div></div>
+ <div class="pi"><div class="cap">футболка оверсайз · ${p.no}</div><h1>${p.name}</h1><div class="price">${rub(p.price)}</div>
+ <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="cap">размер</span><a class="lnk" href="#" id="sz">таблица размеров</a></div>
+ <div class="sizes">${SIZES.map(s=>`<button data-s="${s}" class="${sel[id]==s?'on':''}">${s}</button>`).join('')}</div>
+ <div class="note">Рост 185, худощавый: M сидит свободно, но не балахоном. Хочешь мешковато, бери на размер больше. Проще всего измерить свою любимую футболку и сравнить с таблицей.</div>
+ <button class="btn" id="buy" ${sel[id]?'':'disabled'}>${sel[id]?'заказать · '+sel[id]:'выбери размер'}</button>
+ <div class="acc">
+ <details><summary>описание</summary><p>${p.txt}</p>${BASE}</details>
+ <details id="szd"><summary>размеры</summary><img src="img/toky_razmery.png" alt="таблица размеров" loading="lazy"></details>
+ <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>доставка СДЭК или Почтой России${ONLINE_PAYMENT_ENABLED?', цена видна при оформлении':''}</li><li>${ONLINE_PAYMENT_ENABLED?'оплата онлайн картой или СБП, чек приходит на почту':'заявки принимаем в Telegram, онлайн-оплата временно недоступна'}</li><li>не подошёл размер: обменяем, <a class="lnk" href="legal.html#ret">как это работает</a></li></ul></details>
+ <details><summary>уход</summary><p>Стирать наизнанку при 30–40°, без отбеливателя. Сушить без сушильной машины. Гладить с изнанки.</p></details>
+ </div></div></div>`;
+ const g=$('#gal'),d=[...document.querySelectorAll('#dots button')];
+ g.onscroll=()=>{const i=Math.round(g.scrollLeft/g.clientWidth);d.forEach((x,j)=>x.setAttribute('aria-current',i===j))};
+ d.forEach((button,i)=>{button.onclick=()=>g.scrollTo({left:i*g.clientWidth,behavior:'smooth'})});
+ document.querySelectorAll('.sizes button').forEach(b=>b.onclick=()=>{sel[id]=b.dataset.s;product(id)});
+ $('#sz').onclick=e=>{e.preventDefault();const x=$('#szd');x.open=true;x.scrollIntoView({behavior:'smooth'})};
+ $('#buy').onclick=()=>location.hash=`#/order/${id}/${sel[id]}`;
+}
+const MEAS={S:{ru:46,ch:55,ln:70,sh:53},M:{ru:48,ch:60,ln:73,sh:56},L:{ru:50,ch:63,ln:75,sh:59},XL:{ru:52,ch:68,ln:79,sh:64}};
+function order(id,size){
+ const p=P.find(x=>x.id==id); if(!p||!SIZES.includes(size)) return home();
+ const m=MEAS[size];
+ const summary=`<div class="im">${p.img.slice(0,2).map(src=>productPhoto(src,p.name)).join('')}</div>
+ <dl><dt>вещь</dt><dd>оверсайз-футболка, чёрная, 250 г, 100% хлопок</dd>
+ <dt>принт</dt><dd>${p.name}: спина и грудь</dd>
+ <dt>размер</dt><dd>${size} (RU ${m.ru}): грудь ${m.ch} см, длина ${m.ln} см, плечи ${m.sh} см</dd>
+ <dt>цена</dt><dd>${rub(p.price)}</dd></dl>`;
+ if(!ONLINE_PAYMENT_ENABLED){
+  const message=encodeURIComponent(`Привет! Хочу заказать футболку «${p.name}», размер ${size}. Подскажите, пожалуйста, условия доставки.`);
+  app.innerHTML=`<section class="of"><h1>проверь заказ</h1>
+  <div class="conf">${summary}</div>
+  <button class="btn" type="button" onclick="alert('Тестовая версия: заказ не отправлен')">заказать в Telegram</button>
+  <p class="note">Онлайн-оплата временно недоступна. В Telegram откроется черновик с моделью и размером. Отправь его, чтобы уточнить доставку и подтвердить заказ.</p></section>`;
+  return;
+ }
+ let ship=0,way='cdek',pq=0;
+ app.innerHTML=`<form class="of" id="f"><h1>проверь заказ</h1>
+ <div class="conf">${summary}
+ <label class="chk"><input type="checkbox" name="ok" required><span>Размер проверил, всё верно. Понимаю, что футболка печатается под мой заказ: после печати вернуть её можно только при браке, размер меняется по <a href="legal.html#ret" target="_blank" style="text-decoration:underline">правилам обмена</a>.</span></label></div>
+ <div style="margin-top:30px;font-weight:800;font-size:16px">куда отправить</div>
+ <label><span class="cap">имя и фамилия</span><input name="name" required autocomplete="name"></label>
+ <label><span class="cap">телефон</span><input name="phone" type="tel" required autocomplete="tel" placeholder="+7"></label>
+ <label><span class="cap">почта для чека</span><input name="email" type="email" required autocomplete="email"></label>
+ <div class="cap" style="margin-top:16px;margin-bottom:7px">доставка</div>
+ <div class="ways"><button type="button" class="on" data-w="cdek">сдэк</button><button type="button" data-w="pochta">почта россии</button></div>
+ <div id="w-cdek">
+  <label><span class="cap">регион</span><select name="reg" id="reg"><option value="">выбери регион</option>${REG.map(r=>`<option>${r[0]}</option>`).join('')}</select></label>
+  <label><span class="cap">адрес пункта сдэк · <a class="lnk" href="https://www.cdek.ru/ru/offices" target="_blank" rel="noopener">найти на карте</a></span><textarea name="addr" rows="1" placeholder="москва, пятницкая 71"></textarea></label>
+ </div>
+ <div id="w-pochta" hidden>
+  <label><span class="cap">индекс</span><input name="index" id="idx" inputmode="numeric" placeholder="6 цифр"></label>
+  <label><span class="cap">адрес</span><textarea name="paddr" rows="1" placeholder="новосибирск, ленина 12, кв 5"></textarea></label>
+ </div>
+ <div class="note" style="margin-top:8px">Другая страна? Напиши в ${TGA}</div>
+ <label><span class="cap">телеграм</span><input name="tg" placeholder="@ник, если удобно" autocomplete="off"></label>
+ <label><span class="cap">комментарий</span><input name="comment"></label>
+ <div class="tot"><div><span>футболка</span><span>${rub(p.price)}</span></div><div><span id="shn">доставка сдэк</span><span id="shp">выбери регион</span></div>
+ <div class="all"><span>к оплате</span><span id="tot">${rub(p.price)}</span></div></div>
+ <button class="btn" id="go">перейти к оплате</button>
+ <div class="note">Нажимая кнопку, ты принимаешь <a href="legal.html#offer" style="text-decoration:underline">оферту</a> и соглашаешься с <a href="legal.html#privacy" style="text-decoration:underline">обработкой данных</a>. Печатаем после оплаты, 5–7 дней.</div></form>`;
+ const upd=(t)=>{$('#shp').textContent=t||(ship?rub(ship):(way=='cdek'?'выбери регион':'введи индекс'));$('#tot').textContent=rub(p.price+ship)};
+ document.querySelectorAll('.ways button').forEach(b=>b.onclick=()=>{way=b.dataset.w;
+  document.querySelectorAll('.ways button').forEach(x=>x.classList.toggle('on',x==b));
+  $('#w-cdek').hidden=way!='cdek';$('#w-pochta').hidden=way!='pochta';
+  $('#shn').textContent=way=='cdek'?'доставка сдэк':'почта россии';
+  ship=way=='cdek'?shipOf($('#reg').value):0; if(way=='pochta')$('#idx').dispatchEvent(new Event('input')); upd(way=='cdek'&&$('#reg').value&&!ship?'сдэк сюда не возим, выбери почту':'')});
+ $('#reg').onchange=e=>{ship=shipOf(e.target.value);upd(e.target.value&&!ship?'сдэк сюда не возим, выбери почту':'')};
+ $('#idx').oninput=async e=>{const v=e.target.value.replace(/\D/g,'').slice(0,6);e.target.value=v;ship=0;
+  if(v.length<6){upd();return} const q=++pq;upd('считаем…');
+  try{const r=await fetch(API+'?a=pochta&to='+v).then(r=>r.json());if(q!=pq)return;
+   if(r.price){ship=r.price;upd()}else upd('индекс не найден')}catch(_){if(q==pq)upd('почта сейчас не отвечает: выбери сдэк или напиши нам в телеграм')}};
+ $('#f').onsubmit=async e=>{e.preventDefault();
+  const o=Object.fromEntries(new FormData(e.target));
+  if(way=='cdek'&&o.reg&&!ship){toast('в этот регион только почтой россии');return}
+  const T=v=>String(v||'').replace(/\s+/g,' ').trim(); for(const k in o)o[k]=T(o[k]);
+  const W=a=>(a.match(/[а-яёa-z]{3,}/gi)||[]).length, D=a=>/\d/.test(a);
+  const nm=o.name.split(' ').filter(w=>/[а-яёa-z]{2,}/i.test(w));
+  if(nm.length<2){toast('напиши имя и фамилию: по ним выдадут посылку');return}
+  let ph=o.phone.replace(/\D/g,''); if(ph.length==10&&ph[0]=='9')ph='7'+ph; if(ph.length==11&&ph[0]=='8')ph='7'+ph.slice(1);
+  if(!(ph.length==11&&ph[0]=='7'&&ph[1]=='9')){toast('проверь телефон: нужен мобильный, например +7 916 123-45-67');return}
+  o.phone='+'+ph;
+  o.email=o.email.replace(/\s/g,'').toLowerCase();
+  if(!/^[^@]+@[^@]+\.[a-zа-я]{2,}$/i.test(o.email)){toast('проверь почту: на неё придёт чек');return}
+  const fix={'gmial.com':'gmail.com','gmai.com':'gmail.com','gmail.co':'gmail.com','gmail.ru':'gmail.com','gamil.com':'gmail.com','gmail.cm':'gmail.com','mail.ri':'mail.ru','mail.r':'mail.ru','maill.ru':'mail.ru','mali.ru':'mail.ru','yandex.r':'yandex.ru','yandeks.ru':'yandex.ru','yadex.ru':'yandex.ru','yndex.ru':'yandex.ru','inbox.r':'inbox.ru','bk.r':'bk.ru','icloud.co':'icloud.com','iclod.com':'icloud.com'};
+  const dom=o.email.split('@')[1];
+  if(fix[dom]&&e.target.dataset.warned!=o.email){e.target.dataset.warned=o.email;toast(`может, ${o.email.split('@')[0]}@${fix[dom]}? если всё верно, нажми ещё раз`);return}
+  const city=/^(Москва|Санкт-Петербург|Севастополь)$/.test(o.reg); // в городах федерального значения город можно не писать
+  if(way=='cdek'&&!o.reg){toast('выбери регион');return}
+  if(way=='cdek'&&!(/^[a-z]{2,4}\d{1,6}$/i.test(o.addr)||(D(o.addr)&&W(o.addr)>=(city?1:2)))){toast(city?'напиши адрес пункта сдэк: улица и дом':'напиши адрес пункта сдэк полностью: город, улица, дом');return}
+  if(way=='pochta'&&!ship){toast(o.index.length<6?'проверь индекс: в нём 6 цифр':'индекс не нашёлся, проверь его');return}
+  if(way=='pochta'&&!(D(o.paddr)&&W(o.paddr)>=1)){toast('напиши адрес полностью: город, улица, дом, квартира');return}
+  const btn=$('#go');btn.disabled=true;btn.textContent='секунду…';
+  let pay;try{const r=await fetch(API+'?a=pay',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({id:p.id,size,ship:way,reg:o.reg,index:o.index,addr:way=='cdek'?o.addr:o.paddr,name:o.name,phone:o.phone,email:o.email,tg:o.tg,comment:o.comment,src:SRC})});pay=await r.json().catch(()=>({}));if(r.status>=500)pay.down=1}catch(_){pay={error:'нет связи'}}
+  if(!pay.sig){btn.disabled=false;btn.textContent='перейти к оплате';
+   if(pay.error&&pay.error!='нет связи'&&!pay.down){toast(pay.error=='оплата ещё не настроена'?'оплата скоро заработает, напиши нам в телеграм @'+TG:pay.error);return}
+   // сервер оплаты не ответил: не теряем покупателя, даём написать нам
+   let x=$('#payerr');if(!x){x=document.createElement('div');x.id='payerr';x.style.cssText='margin-top:14px;font-size:14px;line-height:1.5';btn.after(x)}
+   x.innerHTML=`оплата сейчас не отвечает. попробуй ещё раз через пару минут или <a href="https://t.me/${TG}" target="_blank" rel="noopener" style="text-decoration:underline">напиши нам в телеграм @${TG}</a>, оформим заказ вручную`;return}
+  const f=document.createElement('form');f.method='POST';f.action='https://auth.robokassa.ru/Merchant/Index.aspx';
+  const v={MerchantLogin:pay.login,OutSum:pay.sum,InvId:pay.inv,Description:`Изготовление футболки ${p.name} ${size} по заказу`.slice(0,100),SignatureValue:pay.sig,Email:o.email,Culture:'ru'};
+  if(pay.receipt)v.Receipt=pay.receipt;
+  if(pay.test)v.IsTest=1;
+  for(const k in v){const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v[k];f.appendChild(i)}
+  document.body.appendChild(f);f.submit();};
+}
+function info(){app.innerHTML=`<section class="hero"><div class="cap">как всё устроено</div><h1>доставка<br><span>и оплата</span></h1></section>${infoBlocks()}`}
+function toast(t){const x=$('#toast');x.textContent=t;x.style.display='block';setTimeout(()=>x.style.display='none',4000)}
+const hist=[];
+function goBack(){if(hist.length>1)history.back();else location.hash='#/'}
+function route(){const h=location.hash.slice(2).split('/');scrollTo(0,0);
+ const cur=location.hash||'#/';if(hist.length>1&&hist[hist.length-2]==cur)hist.pop();else if(hist[hist.length-1]!=cur)hist.push(cur);
+ try{sessionStorage.setItem('toky_last',cur)}catch(e){}
+ if(h[0]=='p')product(h[1]);else if(h[0]=='order')order(h[1],h[2]);else if(h[0]=='info')info();else{home();return}
+ app.insertAdjacentHTML('beforeend','<button class="back" onclick="goBack()">← назад</button>')}
+// возврат с Robokassa: SuccessURL https://tokywear.ru/?ok, FailURL https://tokywear.ru/?fail (метод GET)
+function payBack(){const q=new URLSearchParams(location.search);if(!q.has('ok')&&!q.has('fail'))return false;
+ const n=String(q.get('InvId')||'').replace(/\D/g,''),TGA=`<a href="https://t.me/${TG}" target="_blank" rel="noopener" style="text-decoration:underline">@${TG}</a>`;
+ app.innerHTML=q.has('ok')
+  ?`<section class="hero"><div class="cap">${n?'заказ №'+n:'заказ'}</div><h1>оплата<br><span>прошла</span></h1><p>спасибо! печатаем под заказ 5–7 дней и отправляем. чек придёт на почту. про заказ и трек пиши в ${TGA}.</p></section>`
+  :`<section class="hero"><div class="cap">оплата</div><h1>не прошла</h1><p>деньги не списаны. попробуй ещё раз или напиши в ${TGA}, поможем.</p></section>`;
+ history.replaceState(null,'',location.pathname+location.hash); // обновление страницы не покажет это снова
+ app.insertAdjacentHTML('beforeend','<button class="back" onclick="history.replaceState(null,\'\',\'/\');route()">← на главную</button>');
+ return true}
+
+const INT_PRICE='$29.99';
+let market='';try{market=localStorage.getItem('orzue_preview_market')||''}catch(e){}
+if(!['ru','en'].includes(market))market='';
+const ruRoute=route, footer=document.querySelector('footer'), ruFooter=footer.innerHTML;
+const names={nino:'Nino Nakano',miku:'Miku Nakano',itsuki:'Itsuki Nakano'};
+const desc={nino:'Large back print with expression cards and a signature, plus a small name card on the chest.',miku:'Winter-themed back print, with chibi Miku and her name in katakana on the chest.',itsuki:'Plaid and stars on the back, with chibi Itsuki on the chest.'};
+const nav=document.querySelector('header nav'), ruNav=nav.innerHTML;
+function chooseMarket(){document.querySelector('#market-dialog').showModal()}
+function setMarket(v){market=v;try{localStorage.setItem('orzue_preview_market',v)}catch(e){}document.querySelector('#market-dialog').close();renderMarket()}
+function renderMarket(){
+ document.documentElement.lang=market==='en'?'en':'ru';
+ nav.innerHTML=(market==='en'?'<a href="#/info">Shipping</a>':ruNav)+'<button class="lnk" id="market-change">'+(market==='en'?'🌐 EN / USD':'🌐 RU / RUB')+'</button>';
+ document.querySelector('#market-change').onclick=chooseMarket;
+ footer.innerHTML=market==='en'?'<img src="img/toky_logo_red.svg" alt="ORZUE"><p>ORZUE · Anime streetwear. International launch in preparation.</p><a href="mailto:'+ORDER_MAIL+'">Contact us by email</a><a href="legal.html#international">Early access privacy notice</a>':ruFooter;
+ if(market==='en')enRoute();else ruRoute();
+}
+function enRoute(){
+ const h=location.hash.slice(2).split('/'),p=P.find(x=>x.id===h[1]);scrollTo(0,0);
+ if(h[0]==='p'&&p){
+ app.innerHTML='<div class="pg"><div><div class="gal" id="gal">'+p.img.map((src,i)=>productPhoto(src,names[p.id]+' photo '+(i+1))).join('')+'</div><div class="dots" id="dots">'+p.img.map((_,i)=>'<button aria-label="Photo '+(i+1)+'" aria-current="'+(i===0)+'"></button>').join('')+'</div></div><div class="pi"><div class="cap">Oversized tee · '+p.no+'</div><h1>'+names[p.id]+'</h1><div class="price">'+INT_PRICE+'</div><span class="cap">Select size</span><div class="sizes">'+SIZES.map(z=>'<button data-s="'+z+'" class="'+(sel[p.id]===z?'on':'')+'">'+z+'</button>').join('')+'</div><button class="btn" id="int-buy" '+(sel[p.id]?'':'disabled')+'>Request early access</button><p class="note">No payment required. Shipping from Kyrgyzstan is planned, not yet available. Shipping and import charges are not included.</p><div class="acc"><details><summary>Description</summary><p>'+desc[p.id]+' Black oversized fit, 100% cotton, 250 g/m². Front and back DTF prints.</p></details><details><summary>Size guide (cm)</summary><ul>'+SIZES.map(z=>'<li>'+z+': width '+MEAS[z].ch+', length '+MEAS[z].ln+', shoulders '+MEAS[z].sh+'</li>').join('')+'</ul></details><details><summary>Care</summary><p>Wash inside out at 30–40°C. Do not bleach or tumble dry. Iron inside out.</p></details></div></div></div>';
+ const g=$('#gal'),dots=[...document.querySelectorAll('#dots button')];g.onscroll=()=>dots.forEach((b,i)=>b.setAttribute('aria-current',i===Math.round(g.scrollLeft/g.clientWidth)));dots.forEach((b,i)=>b.onclick=()=>g.scrollTo({left:i*g.clientWidth,behavior:'smooth'}));
+ document.querySelectorAll('.sizes button').forEach(b=>b.onclick=()=>{sel[p.id]=b.dataset.s;enRoute()});$('#int-buy').onclick=()=>location.hash='#/order/'+p.id+'/'+sel[p.id];
+ }else if(h[0]==='order'&&p&&SIZES.includes(h[2])){
+ app.innerHTML='<form class="of" id="int-form"><h1>Request early access</h1><div class="sum">'+productPhoto(p.img[0],names[p.id])+'<div><b>'+names[p.id]+' · '+h[2]+'</b>'+INT_PRICE+'</div></div><p>Help us plan international shipping from Kyrgyzstan. This is a non-binding request, not an order.</p><label><span class="cap">Country</span><input name="country" required maxlength="80" autocomplete="country-name" placeholder="United States"></label><label><span class="cap">Postal code (optional)</span><input name="postal" maxlength="20" autocomplete="postal-code"></label><label><span class="cap">Maximum shipping cost you would pay (USD)</span><select name="budget" required><option value="">Select</option><option>5</option><option>10</option><option>15</option><option>20</option><option>25+</option><option>Not sure</option></select></label><p class="note">Actual delivery price and availability are not confirmed. Taxes may apply.</p><label><span class="cap">Email address</span><input type="email" name="email" required maxlength="254" autocomplete="email"></label><label style="position:absolute;left:-10000px" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><label class="chk"><input type="checkbox" name="consent" required><span>I agree to the <a href="legal.html#international" target="_blank" rel="noopener" style="text-decoration:underline">early access privacy notice</a> and being contacted about this request.</span></label><button class="btn">Send request</button><p id="int-status" role="status" class="note">No payment or commitment.</p></form>';
+ $('#int-form').onsubmit=e=>{e.preventDefault();e.currentTarget.innerHTML='<h1>Thank you!</h1><p>Preview only — no request was sent.</p><a class="btn ghost" href="#/">Back to collection</a>'};
+ }else if(h[0]==='info'){app.innerHTML='<section class="hero"><h1>International<br><span>shipping</span></h1><p>We are preparing international delivery from Kyrgyzstan. Availability, delivery prices and import fees will be confirmed before orders open. No payment is collected.</p></section>'}
+ else{app.innerHTML='<section class="hero"><div class="cap">Collection 01 · Quintuplets</div><h1>Five sisters.<br><span>Five tees.</span></h1><p>Heavyweight black cotton, oversized fit and bold back prints. International early access is now open.</p></section><div class="bar"><span class="cap">All designs</span><span class="cap">'+P.length+' styles</span></div><div class="grid">'+P.map(p=>'<a class="card" href="#/p/'+p.id+'"><div class="ph">'+productPhoto(p.img[0],names[p.id])+productPhoto(p.img[1],'')+'</div><div class="nm">'+names[p.id]+'<small>Oversized tee · '+p.no+'</small></div><div class="pr">'+INT_PRICE+'</div></a>').join('')+'<div class="card soon"><div class="ph"><strong>Ichika & Yotsuba</strong><span>Coming soon</span></div></div></div><div class="info"><div><span class="cap">Fabric</span><b>250 g/m² cotton</b><p>Heavyweight oversized fit.</p></div><div><span class="cap">Print</span><b>Front and back</b><p>DTF printing.</p></div><div><span class="cap">Shipping</span><b>Early access</b><p>Request a quote for your country. No payment yet.</p></div></div>';return}
+ app.insertAdjacentHTML('beforeend','<a class="back" href="#/">← Back to collection</a>');
+}
+document.body.insertAdjacentHTML('beforeend','<dialog id="market-dialog" style="background:#111;color:#F1ECE4;border:1px solid #444;padding:24px;width:min(92vw,460px);margin:auto"><h2 style="margin-bottom:8px">Choose your shopping region</h2><p class="note">Выберите регион покупок</p><button class="btn ghost" onclick="setMarket(\'ru\')">Россия и СНГ · RUB</button><button class="btn ghost" onclick="setMarket(\'en\')">International · USD</button><p class="note">You can change your region anytime.</p></dialog>');
+document.querySelector('#market-dialog').addEventListener('cancel',e=>{if(!market)e.preventDefault()});
+addEventListener('hashchange',renderMarket);if(!payBack()){renderMarket();if(!market)chooseMarket();}
+
+</script></body></html>
