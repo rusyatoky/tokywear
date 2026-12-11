@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>toky</title>
+<title>ORZUE</title>
 <meta name="description" content="toky. футболки с аниме-принтами. плотный хлопок 250 г, оверсайз, печать на спине и груди.">
 <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png"><link rel="icon" type="image/png" sizes="512x512" href="img/favicon-512.png"><link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <style>
@@ -104,6 +104,8 @@ footer{border-top:1px solid var(--l);padding:28px 18px 40px;display:grid;gap:18p
 footer .soc{display:flex;flex-wrap:wrap;gap:10px 18px;color:var(--w);font-weight:700}
 footer img{height:46px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--w);color:var(--b);padding:12px 16px;font-weight:700;font-size:14px;display:none}
+dialog::backdrop{background:rgba(0,0,0,.8)}
+#market-change{white-space:nowrap;font-size:12px}#market-dialog .btn{width:100%;margin-top:12px}#int-status a{text-decoration:underline}#int-form .chk{display:flex;align-items:flex-start;gap:8px}#int-form .chk input{width:auto;flex-shrink:0} @media(max-width:420px){header nav{gap:10px}header img{height:36px}}
 </style></head>
 <body>
 <header><a href="#/"><img src="img/toky_logo_white.svg" alt="toky"></a>
@@ -296,5 +298,42 @@ function payBack(){const q=new URLSearchParams(location.search);if(!q.has('ok')&
  history.replaceState(null,'',location.pathname+location.hash); // обновление страницы не покажет это снова
  app.insertAdjacentHTML('beforeend','<button class="back" onclick="history.replaceState(null,\'\',\'/\');route()">← на главную</button>');
  return true}
-addEventListener('hashchange',route);if(!payBack())route();
+
+const INT_PRICE='$29.99';
+let market='';try{market=localStorage.getItem('orzue_market')||''}catch(e){}
+if(!['ru','en'].includes(market))market='';
+const ruRoute=route, footer=document.querySelector('footer'), ruFooter=footer.innerHTML;
+const names={nino:'Nino Nakano',miku:'Miku Nakano',itsuki:'Itsuki Nakano'};
+const desc={nino:'Large back print with expression cards and a signature, plus a small name card on the chest.',miku:'Winter-themed back print, with chibi Miku and her name in katakana on the chest.',itsuki:'Plaid and stars on the back, with chibi Itsuki on the chest.'};
+const nav=document.querySelector('header nav'), ruNav=nav.innerHTML;
+function chooseMarket(){document.querySelector('#market-dialog').showModal()}
+function setMarket(v){market=v;try{localStorage.setItem('orzue_market',v)}catch(e){}document.querySelector('#market-dialog').close();renderMarket()}
+function renderMarket(){
+ document.documentElement.lang=market==='en'?'en':'ru';
+ nav.innerHTML=(market==='en'?'<a href="#/info">Shipping</a>':ruNav)+'<button class="lnk" id="market-change">'+(market==='en'?'🌐 EN / USD':'🌐 RU / RUB')+'</button>';
+ document.querySelector('#market-change').onclick=chooseMarket;
+ footer.innerHTML=market==='en'?'<img src="img/toky_logo_red.svg" alt="ORZUE"><p>ORZUE · Anime streetwear. International launch in preparation.</p><a href="mailto:'+ORDER_MAIL+'">Contact us by email</a><a href="legal.html#international">Early access privacy notice</a>':ruFooter;
+ if(market==='en')enRoute();else ruRoute();
+ try{sessionStorage.setItem('toky_last',location.hash||'#/')}catch(e){}
+}
+function enRoute(){
+ const h=location.hash.slice(2).split('/'),p=P.find(x=>x.id===h[1]);scrollTo(0,0);
+ if(h[0]==='p'&&p){
+ app.innerHTML='<div class="pg"><div><div class="gal" id="gal">'+p.img.map((src,i)=>productPhoto(src,names[p.id]+' photo '+(i+1))).join('')+'</div><div class="dots" id="dots">'+p.img.map((_,i)=>'<button aria-label="Photo '+(i+1)+'" aria-current="'+(i===0)+'"></button>').join('')+'</div></div><div class="pi"><div class="cap">Oversized tee · '+p.no+'</div><h1>'+names[p.id]+'</h1><div class="price">'+INT_PRICE+'</div><span class="cap">Select size</span><div class="sizes">'+SIZES.map(z=>'<button data-s="'+z+'" class="'+(sel[p.id]===z?'on':'')+'">'+z+'</button>').join('')+'</div><button class="btn" id="int-buy" '+(sel[p.id]?'':'disabled')+'>Request early access</button><p class="note">No payment required. Shipping from Kyrgyzstan is planned, not yet available. Shipping and import charges are not included.</p><div class="acc"><details><summary>Description</summary><p>'+desc[p.id]+' Black oversized fit, 100% cotton, 250 g/m². Front and back DTF prints.</p></details><details><summary>Size guide (cm)</summary><ul>'+SIZES.map(z=>'<li>'+z+': width '+MEAS[z].ch+', length '+MEAS[z].ln+', shoulders '+MEAS[z].sh+'</li>').join('')+'</ul></details><details><summary>Care</summary><p>Wash inside out at 30–40°C. Do not bleach or tumble dry. Iron inside out.</p></details></div></div></div>';
+ const g=$('#gal'),dots=[...document.querySelectorAll('#dots button')];g.onscroll=()=>dots.forEach((b,i)=>b.setAttribute('aria-current',i===Math.round(g.scrollLeft/g.clientWidth)));dots.forEach((b,i)=>b.onclick=()=>g.scrollTo({left:i*g.clientWidth,behavior:'smooth'}));
+ document.querySelectorAll('.sizes button').forEach(b=>b.onclick=()=>{sel[p.id]=b.dataset.s;enRoute()});$('#int-buy').onclick=()=>location.hash='#/order/'+p.id+'/'+sel[p.id];
+ }else if(h[0]==='order'&&p&&SIZES.includes(h[2])){
+ app.innerHTML='<form class="of" id="int-form"><h1>Request early access</h1><div class="sum">'+productPhoto(p.img[0],names[p.id])+'<div><b>'+names[p.id]+' · '+h[2]+'</b>'+INT_PRICE+'</div></div><p>Help us plan international shipping from Kyrgyzstan. This is a non-binding request, not an order.</p><label><span class="cap">Country</span><input name="country" required maxlength="80" autocomplete="country-name" placeholder="United States"></label><label><span class="cap">Postal code (optional)</span><input name="postal" maxlength="20" autocomplete="postal-code"></label><p class="note">Shipping costs will be confirmed before orders open. No payment required. Import taxes may apply.</p><label><span class="cap">Email address</span><input type="email" name="email" required maxlength="254" autocomplete="email"></label><label style="position:absolute;left:-10000px" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><label class="chk"><input type="checkbox" name="consent" required><span>I agree to the <a href="legal.html#international" target="_blank" rel="noopener" style="text-decoration:underline">early access privacy notice</a> and being contacted about this request.</span></label><button class="btn">Send request</button><p id="int-status" role="status" class="note">No payment or commitment.</p></form>';
+ $('#int-form').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget, f=new FormData(form),btn=form.querySelector('button'),status=form.querySelector('#int-status');btn.disabled=true;status.textContent='Sending…';
+ try{const response=await fetch(API+'?a=interest',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({id:p.id,size:h[2],country:f.get('country'),postal:f.get('postal'),email:f.get('email'),website:f.get('website'),consent:f.get('consent')==='on',src:SRC}),signal:AbortSignal.timeout(15000)});const result=await response.json();if(!response.ok||result.accepted!==true)throw Error('not accepted');form.innerHTML='<h1>Thank you!</h1><p>Your request has been received. We will contact you when shipping to your country is available. You have not placed or paid for an order.</p><a class="btn ghost" href="#/">Back to collection</a>'}
+ catch(_){status.textContent='Could not submit online. You can send your request by email instead.';const link=document.createElement('a');link.className='lnk';link.textContent='Send by email';link.href='mailto:'+ORDER_MAIL+'?subject='+encodeURIComponent('ORZUE early access')+'&body='+encodeURIComponent([names[p.id]+' / '+h[2]+' / '+INT_PRICE,'Country: '+f.get('country'),'Postal code: '+f.get('postal'),'Email: '+f.get('email')].join('\n'));status.append(' ',link);btn.disabled=false}
+ };
+ }else if(h[0]==='info'){app.innerHTML='<section class="hero"><h1>International<br><span>shipping</span></h1><p>We are preparing international delivery from Kyrgyzstan. Availability, delivery prices and import fees will be confirmed before orders open. No payment is collected.</p></section>'}
+ else{app.innerHTML='<section class="hero"><div class="cap">Collection 01 · Quintuplets</div><h1>Five sisters.<br><span>Five tees.</span></h1><p>Heavyweight black cotton, oversized fit and bold back prints. International early access is now open.</p></section><div class="bar"><span class="cap">All designs</span><span class="cap">'+P.length+' styles</span></div><div class="grid">'+P.map(p=>'<a class="card" href="#/p/'+p.id+'"><div class="ph">'+productPhoto(p.img[0],names[p.id])+productPhoto(p.img[1],'')+'</div><div class="nm">'+names[p.id]+'<small>Oversized tee · '+p.no+'</small></div><div class="pr">'+INT_PRICE+'</div></a>').join('')+'<div class="card soon"><div class="ph"><strong>Ichika & Yotsuba</strong><span>Coming soon</span></div></div></div><div class="info"><div><span class="cap">Fabric</span><b>250 g/m² cotton</b><p>Heavyweight oversized fit.</p></div><div><span class="cap">Print</span><b>Front and back</b><p>DTF printing.</p></div><div><span class="cap">Shipping</span><b>Early access</b><p>Join early access for your country. No payment yet.</p></div></div>';return}
+ app.insertAdjacentHTML('beforeend','<a class="back" href="#/">← Back to collection</a>');
+}
+document.body.insertAdjacentHTML('beforeend','<dialog id="market-dialog" style="background:#111;color:#F1ECE4;border:1px solid #444;padding:24px;width:min(92vw,460px);margin:auto"><h2 style="margin-bottom:8px">Choose your shopping region</h2><p class="note">Выберите регион покупок</p><button class="btn ghost" onclick="setMarket(\'ru\')">Россия и СНГ · RUB</button><button class="btn ghost" onclick="setMarket(\'en\')">International · USD</button><p class="note">You can change your region anytime.</p></dialog>');
+document.querySelector('#market-dialog').addEventListener('cancel',e=>{if(!market)e.preventDefault()});
+addEventListener('hashchange',renderMarket);if(!payBack()){renderMarket();if(!market)chooseMarket();}
+
 </script></body></html>

@@ -416,6 +416,13 @@ ${it.kind === 'sale' ? 'что продал?' : 'на что?'} (одной ст
     return;
   }
   if (t === '/start' || t === '/help') return void say('кнопки внизу:\n📋 заказы — что надо сделать\n📦 отправленные\n📊 месяц — итоги и отчёт\n➕ расход — закупка, трата или продажа на Авито\n\nчтобы найти заказ, пришли ник телеграма, телефон, почту, индекс, номер заказа или трек', { reply_markup: menu });
+  if (t === '/leads') {
+    const keys=(await sList('interest/')).filter(k=>/^interest\/[a-f0-9]{64}\.json$/.test(k));
+    const leads=(await Promise.all(keys.map(k=>sGet(k)))).filter(Boolean).sort((a,b)=>b.created-a.created);
+    if (!leads.length) return void say('Международных заявок пока нет.');
+    for(const lead of leads.slice(0,10)) await say('🌍 '+esc(PRICES[lead.id]?.[0]||lead.id)+' · '+esc(lead.size)+'\n'+esc(lead.country)+' · '+esc(lead.postal)+'\nEmail: '+esc(lead.email)+'\nИсточник: '+esc(lead.src)+'\nДата: '+day(lead.created));
+    return void say('Всего заявок: '+leads.length+'. Показаны последние '+Math.min(10,leads.length)+'.');
+  }
   if (t === '/orders') { const v = await ordersView(0); return void say(v.text, { reply_markup: v.kb }); }
   if (t === '/sent') { const v = await sentView(0); return void say(v.text, { reply_markup: v.kb }); }
   if (t && !t.startsWith('/')) { // поиск: ник, телефон, почта, номер заказа, трек
@@ -452,6 +459,26 @@ exports.handler = async (ev, ctx) => {
     const isTimer = ev.messages && ev.messages[0] && String((ev.messages[0].event_metadata || {}).event_type || '').toLowerCase().includes('timer');
 
     if (q.a === 'pochta') { const p = await pochta(String(q.to || '')); return ok({ price: p.price }); }
+
+
+    if (q.a === 'interest') {
+      if (ev.httpMethod === 'GET') return ok({ready:!!(env.BUCKET && env.OWNER_ID && TOKEN)});
+      if (ev.httpMethod !== 'POST' || raw.length > 4096) return bad('Invalid request');
+      if (!env.BUCKET || !env.OWNER_ID) return bad('Service unavailable',503);
+      let b; try { b=JSON.parse(raw); } catch (_) { return bad('Invalid request'); }
+      const clean=(v,n)=>String(v||'').trim().slice(0,n);
+      if (!b || b.website || b.consent !== true || !Object.prototype.hasOwnProperty.call(PRICES,b.id) || !SIZES.includes(b.size)) return bad('Invalid request');
+      const email=clean(b.email,254).toLowerCase(), country=clean(b.country,80), postal=clean(b.postal,20);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !country) return bad('Check your details');
+      const key=crypto.createHash('sha256').update(email+'|'+b.id+'|'+b.size).digest('hex');
+      const path='interest/'+key+'.json';
+      const previous=await sGet(path);
+      if(previous && Date.now()-previous.created<86400000) return ok({accepted:true});
+      const lead={created:Date.now(),id:b.id,size:b.size,email,country,postal,src:clean(b.src,20),priceUSD:29.99};
+      await sPut(path,lead);
+      try { await say('🌍 Международная заявка · ORZUE\n'+esc(PRICES[b.id][0])+' · '+esc(b.size)+' · $29.99\nСтрана: '+esc(country)+'\nИндекс: '+esc(postal)+'\nИсточник: '+esc(lead.src)+'\nСписок заявок: /leads'); } catch(e){console.error('interest notification failed');}
+      return ok({accepted:true});
+    }
 
     if (q.a === 'pay') {
       const b = JSON.parse(raw || '{}');
@@ -530,6 +557,7 @@ exports.handler = async (ev, ctx) => {
     if ((q.a === 'cron' || q.a === 'setup') && !isTimer && !secretOk) return { statusCode: 403, body: '' };
 
     if (q.a === 'cron' || isTimer) {
+      try { for(const key of await sList('interest/')) { const lead=await sGet(key); if(lead && Date.now()-lead.created>90*864e5) await sDel(key); } } catch(e){console.error('interest cleanup failed');}
       const late = (await allOrders()).filter(o => OPEN.includes(o.status) && o.paidAt && Date.now() - o.paidAt > REMIND_DAYS * 864e5);
       if (late.length) await say(`⏰ давно не отправлены (${late.length}):\n` + late.slice(0, 30).map(o => `${o.inv} · ${esc(o.title)} ${o.size} · оплачен ${day(o.paidAt)}, отправить до ${day(o.paidAt + SEND_DAYS * 864e5)}`).join('\n') + (late.length > 30 ? '\n…все в 📋 заказы' : ''));
       return { statusCode: 200, body: 'ok' };
