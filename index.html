@@ -29,7 +29,8 @@ main{flex:1;width:100%;max-width:1200px;margin:0 auto}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--l);border-top:1px solid var(--l);border-bottom:1px solid var(--l)}
 @media(min-width:800px){.grid{grid-template-columns:repeat(3,1fr)}}
 .card{background:var(--b);display:block;padding-bottom:16px}
-.card .ph{aspect-ratio:4/5;overflow:hidden;position:relative;background:#0b0b0b}
+.card .ph{aspect-ratio:4/5;overflow:hidden;position:relative}
+.card .ph,.gal,.conf .im{background:radial-gradient(ellipse at 50% 45%,#514a44 0%,#3b3531 55%,#2c2825 100%)}
 .card .ph img{width:100%;height:100%;object-fit:cover;display:block;transition:opacity .35s}
 .card .ph img+img{position:absolute;inset:0;opacity:0}
 @media(hover:hover){.card:hover .ph img+img{opacity:1}.card:hover .ph img:first-child{opacity:0}}
@@ -49,6 +50,7 @@ main{flex:1;width:100%;max-width:1200px;margin:0 auto}
 .gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .gal::-webkit-scrollbar{display:none}
 .gal img{flex:0 0 100%;width:100%;aspect-ratio:4/5;object-fit:contain;background:#0b0b0b;scroll-snap-align:start}
+img.studio{-webkit-mask:var(--photo-mask) center/100% 100% no-repeat;mask:var(--photo-mask) center/100% 100% no-repeat}
 .dots{display:flex;justify-content:center}
 .dots button{display:grid;place-items:center;width:26px;height:26px}
 .dots button::before{content:'';width:6px;height:6px;background:var(--l)}
@@ -82,7 +84,7 @@ main{flex:1;width:100%;max-width:1200px;margin:0 auto}
 .sum img{width:64px;height:80px;object-fit:cover}
 .sum b{display:block}
 .conf{border:1px solid var(--l);margin-bottom:22px}
-.conf .im{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--l)}
+.conf .im{display:grid;grid-template-columns:1fr 1fr;gap:1px}
 .conf .im img{width:100%;aspect-ratio:4/5;object-fit:contain;background:#0b0b0b;display:block}
 .conf dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;padding:14px;font-size:14px}
 .conf dt{color:var(--g)}.conf dd{margin:0;font-weight:600}
@@ -134,23 +136,28 @@ const API='https://functions.yandexcloud.net/d4e9o1sq0n3od7ua1bsr';
 const ORDER_MAIL='ggllss@bk.ru'; // почта для связи
 const TG='tokywork'; // ник телеграма для клиентов, без @
 const TGA=`<a class="lnk" href="https://t.me/${TG}" target="_blank" rel="noopener">телеграм</a>`;
+const ONLINE_PAYMENT_ENABLED=false;
 const P=[
- {id:'nino',name:'Нино Накано',no:'02',price:2490,img:['img/nino-front-studio.jpg','img/nino-back-studio.jpg','img/nino_back.jpg','img/nino_chest.jpg'],
+ {id:'nino',name:'Нино Накано',no:'02',price:2490,img:['img/nino-back-studio.jpg','img/nino-front-studio.jpg','img/nino_back.jpg','img/nino_chest.jpg'],
   txt:'Вторая из пятерняшек. Большой принт на спине, карточки с эмоциями и подпись, на груди маленькая карточка с именем.'},
- {id:'miku',name:'Мику Накано',no:'03',price:2490,img:['img/miku-front-studio.jpg','img/miku-back-studio.jpg','img/miku_back_v2.jpg','img/miku_chest_v2.jpg'],
+ {id:'miku',name:'Мику Накано',no:'03',price:2490,img:['img/miku-back-studio.jpg','img/miku-front-studio.jpg','img/miku_back_v2.jpg','img/miku_chest_v2.jpg'],
   txt:'Третья из пятерняшек. Зимний принт на спине, на груди чиби Мику и имя катаканой.'},
- {id:'itsuki',name:'Ицуки Накано',no:'05',price:2490,img:['img/itsuki-front-studio.jpg','img/itsuki-back-studio.jpg','img/itsuki_back.jpg','img/itsuki_chest.jpg'],
+ {id:'itsuki',name:'Ицуки Накано',no:'05',price:2490,img:['img/itsuki-back-studio.jpg','img/itsuki-front-studio.jpg','img/itsuki_back.jpg','img/itsuki_chest.jpg'],
   txt:'Пятая из пятерняшек. Принт в клетку и звёзды на спине, на груди чиби Ицуки.'},
 ];
 const SIZES=['S','M','L','XL'];
 const $=s=>document.querySelector(s), app=$('#app'), rub=n=>n.toLocaleString('ru-RU')+' ₽';
 const BASE=`<p>Чёрная оверсайз, 100% хлопок, 250 г/м². Печать DTF: спина и грудь.</p>`;
+function productPhoto(src,alt){
+ const mask=src.endsWith('-studio.jpg')?` class="studio" style="--photo-mask:url('${src.replace(/\.jpg$/,'.mask.png')}')"`:'';
+ return `<img src="${src}" alt="${alt}"${mask}>`;
+}
 function home(){
  app.innerHTML=`<section class="hero"><div class="cap">коллекция 01 · пятерняшки</div>
  <h1>пять сестёр.<br><span>пять футболок.</span></h1>
  <p>Плотный чёрный хлопок, свободная посадка, большой принт на спине. Делаем под заказ, 5–7 дней.</p></section>
  <div class="bar"><span class="cap">все модели</span><span class="cap">${P.length} шт</span></div>
- <div class="grid">${P.map(p=>`<a class="card" href="#/p/${p.id}"><div class="ph"><img src="${p.img[0]}" alt="${p.name}" loading="lazy"><img src="${p.img[1]}" alt="" loading="lazy"></div>
+ <div class="grid">${P.map(p=>`<a class="card" href="#/p/${p.id}"><div class="ph">${productPhoto(p.img[0],p.name)}${productPhoto(p.img[1],'')}</div>
  <div class="nm">${p.name}<small>футболка оверсайз · ${p.no}</small></div><div class="pr">${rub(p.price)}</div></a>`).join('')}${P.length%2?`<div class="card soon"><div class="ph"><span>ичика и ёцуба<br>скоро</span></div></div>`:''}</div>
 
  ${infoBlocks()}`;
@@ -158,11 +165,11 @@ function home(){
 function infoBlocks(){return `<div class="info">
  <div><span class="cap">ткань</span><b>250 г, 100% хлопок</b><p>Плотная, не просвечивает и держит форму. Оверсайз с опущенным плечом.</p></div>
  <div><span class="cap">печать</span><b>DTF, спина и грудь</b><p>Яркие цвета и чёткие края. Стирать наизнанку, гладить с изнанки.</p></div>
- <div><span class="cap">доставка</span><b>СДЭК или Почта России</b><p>Печатаем под заказ 5–7 дней и отправляем в пункт СДЭК или на почту. Цена доставки видна при оформлении. Из СНГ? Напиши в ${TGA}, посчитаем доставку.</p></div></div>`}
+ <div><span class="cap">доставка</span><b>СДЭК или Почта России</b><p>Печатаем под заказ 5–7 дней и отправляем в пункт СДЭК или на почту. ${ONLINE_PAYMENT_ENABLED?'Цена доставки видна при оформлении.':'Стоимость доставки уточним в Telegram.'} Из СНГ? Напиши в ${TGA}, посчитаем доставку.</p></div></div>`}
 let sel={};
 function product(id){
  const p=P.find(x=>x.id==id); if(!p) return home();
- app.innerHTML=`<div class="pg"><div><div class="gal" id="gal">${p.img.map(s=>`<img src="${s}" alt="${p.name}">`).join('')}</div>
+ app.innerHTML=`<div class="pg"><div><div class="gal" id="gal">${p.img.map((src,i)=>productPhoto(src,`${p.name}, ${i%2?'вид спереди':'вид со спины'}`)).join('')}</div>
  <div class="dots" id="dots">${p.img.map((_,i)=>`<button type="button" aria-label="Фото ${i+1}" aria-current="${i===0}"></button>`).join('')}</div></div>
  <div class="pi"><div class="cap">футболка оверсайз · ${p.no}</div><h1>${p.name}</h1><div class="price">${rub(p.price)}</div>
  <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="cap">размер</span><a class="lnk" href="#" id="sz">таблица размеров</a></div>
@@ -172,7 +179,7 @@ function product(id){
  <div class="acc">
  <details><summary>описание</summary><p>${p.txt}</p>${BASE}</details>
  <details id="szd"><summary>размеры</summary><img src="img/toky_razmery.png" alt="таблица размеров" loading="lazy"></details>
- <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>доставка СДЭК или Почтой России, цена видна при оформлении</li><li>оплата онлайн картой или СБП, чек приходит на почту</li><li>не подошёл размер: обменяем, <a class="lnk" href="legal.html#ret">как это работает</a></li></ul></details>
+ <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>доставка СДЭК или Почтой России${ONLINE_PAYMENT_ENABLED?', цена видна при оформлении':''}</li><li>${ONLINE_PAYMENT_ENABLED?'оплата онлайн картой или СБП, чек приходит на почту':'заявки принимаем в Telegram, онлайн-оплата временно недоступна'}</li><li>не подошёл размер: обменяем, <a class="lnk" href="legal.html#ret">как это работает</a></li></ul></details>
  <details><summary>уход</summary><p>Стирать наизнанку при 30–40°, без отбеливателя. Сушить без сушильной машины. Гладить с изнанки.</p></details>
  </div></div></div>`;
  const g=$('#gal'),d=[...document.querySelectorAll('#dots button')];
@@ -185,13 +192,23 @@ function product(id){
 const MEAS={S:{ru:46,ch:55,ln:70,sh:53},M:{ru:48,ch:60,ln:73,sh:56},L:{ru:50,ch:63,ln:75,sh:59},XL:{ru:52,ch:68,ln:79,sh:64}};
 function order(id,size){
  const p=P.find(x=>x.id==id); if(!p||!SIZES.includes(size)) return home();
- const m=MEAS[size]; let ship=0,way='cdek',pq=0;
- app.innerHTML=`<form class="of" id="f"><h1>проверь заказ</h1>
- <div class="conf"><div class="im">${p.img.slice(0,2).map(s=>`<img src="${s}" alt="${p.name}">`).join('')}</div>
+ const m=MEAS[size];
+ const summary=`<div class="im">${p.img.slice(0,2).map(src=>productPhoto(src,p.name)).join('')}</div>
  <dl><dt>вещь</dt><dd>оверсайз-футболка, чёрная, 250 г, 100% хлопок</dd>
  <dt>принт</dt><dd>${p.name}: спина и грудь</dd>
  <dt>размер</dt><dd>${size} (RU ${m.ru}): грудь ${m.ch} см, длина ${m.ln} см, плечи ${m.sh} см</dd>
- <dt>цена</dt><dd>${rub(p.price)}</dd></dl>
+ <dt>цена</dt><dd>${rub(p.price)}</dd></dl>`;
+ if(!ONLINE_PAYMENT_ENABLED){
+  const message=encodeURIComponent(`Привет! Хочу заказать футболку «${p.name}», размер ${size}. Подскажите, пожалуйста, условия доставки.`);
+  app.innerHTML=`<section class="of"><h1>проверь заказ</h1>
+  <div class="conf">${summary}</div>
+  <a class="btn" href="https://t.me/${TG}?text=${message}" target="_blank" rel="noopener">заказать в Telegram</a>
+  <p class="note">Онлайн-оплата временно недоступна. В Telegram откроется черновик с моделью и размером. Отправь его, чтобы уточнить доставку и подтвердить заказ.</p></section>`;
+  return;
+ }
+ let ship=0,way='cdek',pq=0;
+ app.innerHTML=`<form class="of" id="f"><h1>проверь заказ</h1>
+ <div class="conf">${summary}
  <label class="chk"><input type="checkbox" name="ok" required><span>Размер проверил, всё верно. Понимаю, что футболка печатается под мой заказ: после печати вернуть её можно только при браке, размер меняется по <a href="legal.html#ret" target="_blank" style="text-decoration:underline">правилам обмена</a>.</span></label></div>
  <div style="margin-top:30px;font-weight:800;font-size:16px">куда отправить</div>
  <label><span class="cap">имя и фамилия</span><input name="name" required autocomplete="name"></label>
