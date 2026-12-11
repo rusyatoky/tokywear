@@ -453,6 +453,25 @@ exports.handler = async (ev, ctx) => {
 
     if (q.a === 'pochta') { const p = await pochta(String(q.to || '')); return ok({ price: p.price }); }
 
+
+    if (q.a === 'interest') {
+      if (ev.httpMethod !== 'POST' || raw.length > 4096) return bad('Invalid request');
+      if (!env.BUCKET || !env.OWNER_ID) return bad('Service unavailable',503);
+      let b; try { b=JSON.parse(raw); } catch (_) { return bad('Invalid request'); }
+      const clean=(v,n)=>String(v||'').trim().slice(0,n);
+      if (!b || b.website || b.consent !== true || !Object.prototype.hasOwnProperty.call(PRICES,b.id) || !SIZES.includes(b.size)) return bad('Invalid request');
+      const email=clean(b.email,254).toLowerCase(), country=clean(b.country,80), postal=clean(b.postal,20), budget=clean(b.budget,20);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !country || !['5','10','15','20','25+','Not sure'].includes(budget)) return bad('Check your details');
+      const key=crypto.createHash('sha256').update(email+'|'+b.id+'|'+b.size).digest('hex');
+      const path='interest/'+key+'.json';
+      const previous=await sGet(path);
+      if(previous && Date.now()-previous.created<86400000) return ok({accepted:true});
+      const lead={created:Date.now(),id:b.id,size:b.size,email,country,postal,budget,src:clean(b.src,20),priceUSD:29.99};
+      await sPut(path,lead);
+      try { await say('🌍 Международная заявка · ORZUE\n'+esc(PRICES[b.id][0])+' · '+esc(b.size)+' · $29.99\nСтрана: '+esc(country)+'\nИндекс: '+esc(postal)+'\nБюджет доставки: '+esc(budget)+' USD\nИсточник: '+esc(lead.src)+'\nЗаявка сохранена в interest/'); } catch(e){console.error('interest notification failed');}
+      return ok({accepted:true});
+    }
+
     if (q.a === 'pay') {
       const b = JSON.parse(raw || '{}');
       const pr = PRICES[b.id]; if (!pr || !SIZES.includes(b.size)) return bad('нет такого товара');
