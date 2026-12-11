@@ -31,7 +31,7 @@ main{flex:1;width:100%;max-width:1200px;margin:0 auto}
 .card{background:var(--b);display:block;padding-bottom:16px}
 .card .ph{aspect-ratio:4/5;overflow:hidden;position:relative;background:#0b0b0b}
 .card .ph img{width:100%;height:100%;object-fit:cover;display:block;transition:opacity .35s}
-.card .ph img+img{position:absolute;inset:0;object-fit:contain;padding:18%;opacity:0;background:#0b0b0b}
+.card .ph img+img{position:absolute;inset:0;opacity:0}
 @media(hover:hover){.card:hover .ph img+img{opacity:1}.card:hover .ph img:first-child{opacity:0}}
 .card .nm{padding:12px 12px 0;font-weight:700;font-size:14px}
 .card .nm small{display:block;font-weight:500;color:var(--g);font-size:12px;margin-top:3px}
@@ -49,8 +49,10 @@ main{flex:1;width:100%;max-width:1200px;margin:0 auto}
 .gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .gal::-webkit-scrollbar{display:none}
 .gal img{flex:0 0 100%;width:100%;aspect-ratio:4/5;object-fit:contain;background:#0b0b0b;scroll-snap-align:start}
-.dots{display:flex;gap:6px;justify-content:center;padding:10px 0}
-.dots i{width:6px;height:6px;background:var(--l)}.dots i.on{background:var(--w)}
+.dots{display:flex;justify-content:center}
+.dots button{display:grid;place-items:center;width:26px;height:26px}
+.dots button::before{content:'';width:6px;height:6px;background:var(--l)}
+.dots button[aria-current="true"]::before{background:var(--w)}
 .pi{padding:8px 18px 30px}
 .pi h1{font-family:Dela;font-weight:400;font-size:28px;line-height:1.1;margin-top:6px}
 .pi .price{font-size:22px;font-weight:800;margin:12px 0 22px}
@@ -133,11 +135,11 @@ const ORDER_MAIL='ggllss@bk.ru'; // почта для связи
 const TG='tokywork'; // ник телеграма для клиентов, без @
 const TGA=`<a class="lnk" href="https://t.me/${TG}" target="_blank" rel="noopener">телеграм</a>`;
 const P=[
- {id:'nino',name:'Нино Накано',no:'02',price:2490,img:['img/nino_back.jpg','img/nino_chest.jpg'],
+ {id:'nino',name:'Нино Накано',no:'02',price:2490,img:['img/nino-front-studio.jpg','img/nino-back-studio.jpg','img/nino_back.jpg','img/nino_chest.jpg'],
   txt:'Вторая из пятерняшек. Большой принт на спине, карточки с эмоциями и подпись, на груди маленькая карточка с именем.'},
- {id:'miku',name:'Мику Накано',no:'03',price:2490,img:['img/miku_back_v2.jpg','img/miku_chest_v2.jpg'],
+ {id:'miku',name:'Мику Накано',no:'03',price:2490,img:['img/miku-front-studio.jpg','img/miku-back-studio.jpg','img/miku_back_v2.jpg','img/miku_chest_v2.jpg'],
   txt:'Третья из пятерняшек. Зимний принт на спине, на груди чиби Мику и имя катаканой.'},
- {id:'itsuki',name:'Ицуки Накано',no:'05',price:2490,img:['img/itsuki_back.jpg','img/itsuki_chest.jpg'],
+ {id:'itsuki',name:'Ицуки Накано',no:'05',price:2490,img:['img/itsuki-front-studio.jpg','img/itsuki-back-studio.jpg','img/itsuki_back.jpg','img/itsuki_chest.jpg'],
   txt:'Пятая из пятерняшек. Принт в клетку и звёзды на спине, на груди чиби Ицуки.'},
 ];
 const SIZES=['S','M','L','XL'];
@@ -161,7 +163,7 @@ let sel={};
 function product(id){
  const p=P.find(x=>x.id==id); if(!p) return home();
  app.innerHTML=`<div class="pg"><div><div class="gal" id="gal">${p.img.map(s=>`<img src="${s}" alt="${p.name}">`).join('')}</div>
- <div class="dots" id="dots">${p.img.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div></div>
+ <div class="dots" id="dots">${p.img.map((_,i)=>`<button type="button" aria-label="Фото ${i+1}" aria-current="${i===0}"></button>`).join('')}</div></div>
  <div class="pi"><div class="cap">футболка оверсайз · ${p.no}</div><h1>${p.name}</h1><div class="price">${rub(p.price)}</div>
  <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="cap">размер</span><a class="lnk" href="#" id="sz">таблица размеров</a></div>
  <div class="sizes">${SIZES.map(s=>`<button data-s="${s}" class="${sel[id]==s?'on':''}">${s}</button>`).join('')}</div>
@@ -173,8 +175,9 @@ function product(id){
  <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>доставка СДЭК или Почтой России, цена видна при оформлении</li><li>оплата онлайн картой или СБП, чек приходит на почту</li><li>не подошёл размер: обменяем, <a class="lnk" href="legal.html#ret">как это работает</a></li></ul></details>
  <details><summary>уход</summary><p>Стирать наизнанку при 30–40°, без отбеливателя. Сушить без сушильной машины. Гладить с изнанки.</p></details>
  </div></div></div>`;
- const g=$('#gal'),d=[...document.querySelectorAll('#dots i')];
- g.onscroll=()=>{const i=Math.round(g.scrollLeft/g.clientWidth);d.forEach((x,j)=>x.classList.toggle('on',i==j))};
+ const g=$('#gal'),d=[...document.querySelectorAll('#dots button')];
+ g.onscroll=()=>{const i=Math.round(g.scrollLeft/g.clientWidth);d.forEach((x,j)=>x.setAttribute('aria-current',i===j))};
+ d.forEach((button,i)=>{button.onclick=()=>g.scrollTo({left:i*g.clientWidth,behavior:'smooth'})});
  document.querySelectorAll('.sizes button').forEach(b=>b.onclick=()=>{sel[id]=b.dataset.s;product(id)});
  $('#sz').onclick=e=>{e.preventDefault();const x=$('#szd');x.open=true;x.scrollIntoView({behavior:'smooth'})};
  $('#buy').onclick=()=>location.hash=`#/order/${id}/${sel[id]}`;
@@ -184,7 +187,7 @@ function order(id,size){
  const p=P.find(x=>x.id==id); if(!p||!SIZES.includes(size)) return home();
  const m=MEAS[size]; let ship=0,way='cdek',pq=0;
  app.innerHTML=`<form class="of" id="f"><h1>проверь заказ</h1>
- <div class="conf"><div class="im">${p.img.map(s=>`<img src="${s}" alt="${p.name}">`).join('')}</div>
+ <div class="conf"><div class="im">${p.img.slice(0,2).map(s=>`<img src="${s}" alt="${p.name}">`).join('')}</div>
  <dl><dt>вещь</dt><dd>оверсайз-футболка, чёрная, 250 г, 100% хлопок</dd>
  <dt>принт</dt><dd>${p.name}: спина и грудь</dd>
  <dt>размер</dt><dd>${size} (RU ${m.ru}): грудь ${m.ch} см, длина ${m.ln} см, плечи ${m.sh} см</dd>
