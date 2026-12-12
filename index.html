@@ -356,9 +356,9 @@ function enRoute(){
 document.body.insertAdjacentHTML('beforeend',`<dialog id="market-dialog" aria-labelledby="market-title" style="background:#111;color:#F1ECE4;border:1px solid #444;padding:24px;width:min(92vw,460px);margin:auto">
  <h2 id="market-title" lang="en" style="margin-bottom:8px">Choose your shopping region</h2>
  <p class="note" lang="ru">Выберите регион покупок</p>
- <button class="btn ghost" type="button" data-market="ru" lang="ru">Россия / СНГ</button>
  <button class="btn ghost" type="button" data-market="eu" lang="en">Europe</button>
  <button class="btn ghost" type="button" data-market="us" lang="en">United States</button>
+ <button class="btn ghost" type="button" data-market="ru" lang="ru">Россия / СНГ</button>
 </dialog>`);
 const marketDialog=document.querySelector('#market-dialog');
 marketDialog.querySelectorAll('[data-market]').forEach(button=>{
