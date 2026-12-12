@@ -53,7 +53,14 @@ let TOKEN = '';
 const S3 = () => `https://storage.yandexcloud.net/${env.BUCKET}`;
 const sh = () => ({ 'X-YaCloud-SubjectToken': TOKEN });
 async function sGet(key) { const r = await fetch(`${S3()}/${key}`, { headers: sh() }); if (r.status === 404) return null; if (!r.ok) throw new Error('storage ' + r.status); return r.json(); }
-async function sPut(key, v) { const r = await fetch(`${S3()}/${key}`, { method: 'PUT', headers: { ...sh(), 'Content-Type': 'application/json' }, body: JSON.stringify(v) }); if (!r.ok) throw new Error('storage put ' + r.status); }
+async function sPut(key, v, condition = {}) {
+  const r = await fetch(`${S3()}/${key}`, {
+    method: 'PUT', headers: { ...sh(), 'Content-Type': 'application/json', ...condition }, body: JSON.stringify(v),
+  });
+  if (r.status === 412 && Object.keys(condition).length) return false;
+  if (!r.ok) throw new Error('storage put ' + r.status);
+  return true;
+}
 async function sDel(key) { await fetch(`${S3()}/${key}`, { method: 'DELETE', headers: sh() }); }
 async function sList(prefix) {
   const keys = []; let token = '';
@@ -122,11 +129,12 @@ async function markPaid(o, sum, note) {
 // а остальное (оплата, таймер) кладёт в outbox.json, мостик забирает его раз в минуту (?a=outbox).
 // TG_DIRECT=1 вернёт старую схему (функция шлёт сама через TG_API).
 let OUT = null;
-async function tg(method, p) {
+async function tg(method, p, queueKey) {
   if (env.TG_DIRECT === '1') return tgDirect(method, p);
-  if (OUT) { OUT.push({ method, p }); return { ok: true }; }
+  if (OUT && !queueKey) { OUT.push({ method, p }); return { ok: true }; }
   // каждое сообщение отдельным файлом (два одновременных не затрут друг друга) + флажок «есть почта»
-  await sPut(`outbox/${Date.now()}-${crypto.randomBytes(4).toString('hex')}.json`, { method, p });
+  const key = queueKey || `outbox/${Date.now()}-${crypto.randomBytes(4).toString('hex')}.json`;
+  await sPut(key, { method, p }, queueKey ? { 'If-None-Match': '*' } : {});
   await sPut('outbox.flag', 1);
   return { ok: true, queued: true };
 }
@@ -193,8 +201,8 @@ function short(o) {
 }
 const more = (o) => ({ inline_keyboard: [[{ text: 'подробнее', callback_data: `open:${o.inv}` }]] });
 // постоянные кнопки внизу вместо команд
-const MENU = { '📋 заказы': '/orders', '📦 отправленные': '/sent', '📊 месяц': '/month', '➕ расход': '/spend' };
-const menu = { keyboard: [[{ text: '📋 заказы' }, { text: '📦 отправленные' }], [{ text: '📊 месяц' }, { text: '➕ расход' }]], resize_keyboard: true, is_persistent: true };
+const MENU = { '📋 заказы': '/orders', '📦 отправленные': '/sent', '📊 месяц': '/month', '➕ расход': '/spend', '🌍 предзаказы': '/preorders' };
+const menu = { keyboard: [[{ text: '📋 заказы' }, { text: '📦 отправленные' }], [{ text: '📊 месяц' }, { text: '➕ расход' }], [{ text: '🌍 предзаказы' }]], resize_keyboard: true, is_persistent: true };
 
 // ---------- учёт: расходы и продажи вне сайта (money.json) ----------
 const KIND = { tee: '👕 футболки', print: '🖨 печать', pack: '📦 упаковка', other: '🔹 другое', sale: '💰 продажа с Авито', loss: '♻️ ушла без продажи' };
@@ -260,8 +268,8 @@ const RULES = {
 
 // списки по страницам: 10 заказов на странице, ◀ ▶ листают (сообщение меняется на месте)
 const PAGE = 10;
-function pager(kind, page, total) {
-  const last = Math.max(0, Math.ceil(total / PAGE) - 1);
+function pager(kind, page, total, pageSize = PAGE) {
+  const last = Math.max(0, Math.ceil(total / pageSize) - 1);
   if (!last) return [];
   return [[
     { text: page > 0 ? '◀' : '·', callback_data: page > 0 ? `pg:${kind}:${page - 1}` : 'noop' },
@@ -287,6 +295,81 @@ async function sentView(page) {
     kb: { inline_keyboard: ps.map(o => [{ text: `${o.title.split(' ')[0]} ${o.size} · ${String(o.name || '').split(' ')[0]} №${o.inv}`.slice(0, 60), callback_data: `open:${o.inv}` }]).concat(pager('s', page, os.length)) } };
 }
 
+// ---------- международные предзаказы без оплаты ----------
+const LEAD_TTL = 90 * 864e5;
+const LEAD_PAGE = 8, COUNTRY_PAGE = 20;
+const leadKeys = async () => (await sList('interest/')).filter(key => /^interest\/[a-f0-9]{64}\.json$/.test(key));
+const cleanLead = (value, limit) => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, limit) : '';
+const countryAliases = new Map([
+  ['us', 'United States'], ['usa', 'United States'], ['united states of america', 'United States'], ['united states', 'United States'], ['сша', 'United States'],
+  ['uk', 'United Kingdom'], ['gb', 'United Kingdom'], ['great britain', 'United Kingdom'], ['united kingdom', 'United Kingdom'],
+  ['de', 'Germany'], ['deutschland', 'Germany'], ['германия', 'Germany'], ['germany', 'Germany'],
+  ['fr', 'France'], ['франция', 'France'], ['france', 'France'],
+]);
+function leadCountry(value) {
+  const country = cleanLead(value, 80);
+  return countryAliases.get(country.toLowerCase()) || country;
+}
+function leadText(lead, showEmail = true) {
+  const item = Object.hasOwn(PRICES, lead.id) ? PRICES[lead.id][0] : cleanLead(lead.id, 80);
+  return `<b>${esc(item)} · ${esc(cleanLead(lead.size, 8))}</b> · ${day(lead.created)}\n${esc(leadCountry(lead.country) || 'Страна не указана')}`
+    + (showEmail ? ' · <code>' + esc(cleanLead(lead.email, 254)) + '</code>' : '')
+    + (lead.postal ? '\nИндекс: ' + esc(cleanLead(lead.postal, 20)) : '')
+    + (lead.src ? ' · ' + esc(cleanLead(lead.src, 20)) : '')
+    + (lead.launchEmail ? '' : '\nСогласие на письмо с предложением не отмечено');
+}
+async function leadsView(kind, page) {
+  const keys = await leadKeys();
+  const leads = [];
+  for (let offset = 0; offset < keys.length; offset += 25) {
+    const records = await Promise.all(keys.slice(offset, offset + 25).map(sGet));
+    leads.push(...records.filter(lead => lead && Date.now() - lead.created < LEAD_TTL));
+  }
+  const byCountry = new Map();
+  for (const lead of leads) {
+    const country = leadCountry(lead.country) || 'Страна не указана';
+    const key = country.toLowerCase();
+    const entry = byCountry.get(key) || { country, count: 0 };
+    entry.count++;
+    byCountry.set(key, entry);
+  }
+  const countries = kind === 'countries';
+  const rows = countries
+    ? [...byCountry.values()].sort((a, b) => b.count - a.count || a.country.localeCompare(b.country))
+    : leads.sort((a, b) => b.created - a.created);
+  const pageSize = countries ? COUNTRY_PAGE : LEAD_PAGE;
+  page = Math.max(0, Math.min(Math.trunc(page), Math.ceil(rows.length / pageSize) - 1));
+  const render = countries ? row => `${esc(row.country)} · <b>${row.count}</b>` : row => leadText(row);
+  const body = rows.slice(page * pageSize, (page + 1) * pageSize).map(render).join(countries ? '\n' : '\n\n');
+  const title = countries ? 'Предзаказы по странам' : 'Международные предзаказы';
+  const text = `🌍 <b>${title}</b>\nВсего заявок: <b>${leads.length}</b> · стран: <b>${byCountry.size}</b>\n\n${body || 'Заявок пока нет.'}`;
+  const other = countries ? { text: '📋 К списку заявок', callback_data: 'pg:leads:0' } : { text: '🌍 По странам', callback_data: 'pg:countries:0' };
+  return { text, kb: { inline_keyboard: [...pager(kind, page, rows.length, pageSize), [other]] } };
+}
+async function notifyLead(path, lead) {
+  const key = path.slice('interest/'.length, -'.json'.length);
+  const response = await tg('sendMessage', {
+    chat_id: env.OWNER_ID, text: `🌍 <b>Новый предзаказ ORZUE</b>\n\n${leadText(lead, lead.launchEmail === true)}`,
+    parse_mode: 'HTML', disable_web_page_preview: true,
+    reply_markup: { inline_keyboard: [[{ text: 'Список предзаказов', callback_data: 'pg:leads:0' }]] },
+  }, `outbox/${lead.created}-lead-${key}.json`);
+  if (!response.ok) throw new Error('lead notification rejected');
+  await updateLead(path, { notificationPending: false });
+}
+async function updateLead(path, fields) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const r = await fetch(`${S3()}/${path}`, { headers: sh() });
+    if (r.status === 404) return false;
+    if (!r.ok) throw new Error('storage read ' + r.status);
+    const lead = await r.json();
+    if (Object.entries(fields).every(([key, value]) => lead[key] === value)) return true;
+    const etag = r.headers.get('etag');
+    if (!etag) throw new Error('lead version missing');
+    if (await sPut(path, { ...lead, ...fields }, { 'If-Match': etag })) return true;
+  }
+  return false;
+}
+
 async function onUpdate(u) {
   const msg = u.message, cq = u.callback_query;
   const from = (msg && msg.from) || (cq && cq.from);
@@ -298,8 +381,13 @@ async function onUpdate(u) {
     const [act, inv, arg] = String(cq.data || '').split(':');
     if (act === 'noop') { await tg('answerCallbackQuery', { callback_query_id: cq.id }); return; }
     if (act === 'pg') { // листаем список в том же сообщении
-      const v = inv === 's' ? await sentView(Number(arg) || 0) : await ordersView(Number(arg) || 0);
+      const isLead = inv === 'leads' || inv === 'countries';
+      if (isLead && (cq.message?.chat?.type !== 'private' || String(cq.message.chat.id) !== String(env.OWNER_ID))) return;
+      const views = { s: sentView, o: ordersView };
+      const page = Number(arg) || 0;
+      if (!isLead && !Object.hasOwn(views, inv)) return;
       await tg('answerCallbackQuery', { callback_query_id: cq.id });
+      const v = isLead ? await leadsView(inv, page) : await views[inv](page);
       if (cq.message && v.kb.inline_keyboard) await tg('editMessageText', { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: v.text, parse_mode: 'HTML', reply_markup: v.kb });
       else await say(v.text, { reply_markup: v.kb });
       return;
@@ -379,6 +467,11 @@ async function onUpdate(u) {
 
   let t = (msg.text || '').trim();
   if (MENU[t.toLowerCase()]) t = MENU[t.toLowerCase()];
+  if (t === '/preorders' || t === '/leads') {
+    if (msg.chat.type !== 'private' || String(msg.chat.id) !== String(env.OWNER_ID)) return;
+    const v = await leadsView('leads', 0);
+    return void say(v.text, { reply_markup: v.kb });
+  }
   const state = (await sGet('state.json')) || {};
   if (state.waitQty && Date.now() - (state.at || 0) < 30 * 6e4 && /^\d{1,3}$/.test(t) && Number(t) > 0) { // количество ввели числом
     await sPut('state.json', { waitSum: state.waitQty, qty: Number(t), at: Date.now() });
@@ -415,14 +508,7 @@ ${it.kind === 'sale' ? 'что продал?' : 'на что?'} (одной ст
     if (o) { o.status = 'sent'; o.sentAt = Date.now(); o.track = t === '-' ? '' : t.replace(/\s/g, '').toUpperCase(); delete o.note; await putOrder(o); await say(card(o)); await say('закрыто ✅', { reply_markup: menu }); }
     return;
   }
-  if (t === '/start' || t === '/help') return void say('кнопки внизу:\n📋 заказы — что надо сделать\n📦 отправленные\n📊 месяц — итоги и отчёт\n➕ расход — закупка, трата или продажа на Авито\n\nчтобы найти заказ, пришли ник телеграма, телефон, почту, индекс, номер заказа или трек', { reply_markup: menu });
-  if (t === '/leads') {
-    const keys=(await sList('interest/')).filter(k=>/^interest\/[a-f0-9]{64}\.json$/.test(k));
-    const leads=(await Promise.all(keys.map(k=>sGet(k)))).filter(Boolean).sort((a,b)=>b.created-a.created);
-    if (!leads.length) return void say('Международных заявок пока нет.');
-    for(const lead of leads.slice(0,10)) await say('🌍 '+esc(PRICES[lead.id]?.[0]||lead.id)+' · '+esc(lead.size)+'\n'+esc(lead.country)+' · '+esc(lead.postal)+'\nEmail: '+esc(lead.email)+'\nИсточник: '+esc(lead.src)+'\nДата: '+day(lead.created));
-    return void say('Всего заявок: '+leads.length+'. Показаны последние '+Math.min(10,leads.length)+'.');
-  }
+  if (t === '/start' || t === '/help') return void say('кнопки внизу:\n📋 заказы — что надо сделать\n📦 отправленные\n📊 месяц — итоги и отчёт\n➕ расход — закупка, трата или продажа на Авито\n🌍 предзаказы — международные заявки и страны\n\nчтобы найти заказ, пришли ник телеграма, телефон, почту, индекс, номер заказа или трек', { reply_markup: menu });
   if (t === '/orders') { const v = await ordersView(0); return void say(v.text, { reply_markup: v.kb }); }
   if (t === '/sent') { const v = await sentView(0); return void say(v.text, { reply_markup: v.kb }); }
   if (t && !t.startsWith('/')) { // поиск: ник, телефон, почта, номер заказа, трек
@@ -466,17 +552,19 @@ exports.handler = async (ev, ctx) => {
       if (ev.httpMethod !== 'POST' || raw.length > 4096) return bad('Invalid request');
       if (!env.BUCKET || !env.OWNER_ID) return bad('Service unavailable',503);
       let b; try { b=JSON.parse(raw); } catch (_) { return bad('Invalid request'); }
-      const clean=(v,n)=>String(v||'').trim().slice(0,n);
       if (!b || b.website || b.consent !== true || !Object.prototype.hasOwnProperty.call(PRICES,b.id) || !SIZES.includes(b.size)) return bad('Invalid request');
-      const email=clean(b.email,254).toLowerCase(), country=clean(b.country,80), postal=clean(b.postal,20);
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !country) return bad('Check your details');
-      const key=crypto.createHash('sha256').update(email+'|'+b.id+'|'+b.size).digest('hex');
-      const path='interest/'+key+'.json';
-      const previous=await sGet(path);
-      if(previous && Date.now()-previous.created<86400000) return ok({accepted:true});
-      const lead={created:Date.now(),id:b.id,size:b.size,email,country,postal,src:clean(b.src,20),priceUSD:29.99};
-      await sPut(path,lead);
-      try { await say('🌍 Международная заявка · ORZUE\n'+esc(PRICES[b.id][0])+' · '+esc(b.size)+' · $29.99\nСтрана: '+esc(country)+'\nИндекс: '+esc(postal)+'\nИсточник: '+esc(lead.src)+'\nСписок заявок: /leads'); } catch(e){console.error('interest notification failed');}
+      const email = cleanLead(b.email, 255).toLowerCase(), country = leadCountry(b.country);
+      if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !country) return bad('Check your details');
+      const key = crypto.createHash('sha256').update(email+'|'+b.id+'|'+b.size).digest('hex');
+      const path = 'interest/' + key + '.json';
+      const lead = {
+        created: Date.now(), id: b.id, size: b.size, email, country,
+        postal: cleanLead(b.postal, 20), src: cleanLead(b.src, 20),
+        launchEmail: b.launchEmail === true, notificationPending: true,
+      };
+      if (await sPut(path, lead, { 'If-None-Match': '*' })) {
+        try { await notifyLead(path, lead); } catch (e) { console.error('interest notification pending'); }
+      } else if (lead.launchEmail && !await updateLead(path, { launchEmail: true })) return bad('Try again', 409);
       return ok({accepted:true});
     }
 
@@ -557,7 +645,16 @@ exports.handler = async (ev, ctx) => {
     if ((q.a === 'cron' || q.a === 'setup') && !isTimer && !secretOk) return { statusCode: 403, body: '' };
 
     if (q.a === 'cron' || isTimer) {
-      try { for(const key of await sList('interest/')) { const lead=await sGet(key); if(lead && Date.now()-lead.created>90*864e5) await sDel(key); } } catch(e){console.error('interest cleanup failed');}
+      try {
+        for (const key of await leadKeys()) {
+          const lead = await sGet(key);
+          if (!lead) continue;
+          if (Date.now() - lead.created >= LEAD_TTL) await sDel(key);
+          else if (lead.notificationPending) {
+            try { await notifyLead(key, lead); } catch (e) { console.error('interest notification pending'); }
+          }
+        }
+      } catch (e) { console.error('interest maintenance failed'); }
       const late = (await allOrders()).filter(o => OPEN.includes(o.status) && o.paidAt && Date.now() - o.paidAt > REMIND_DAYS * 864e5);
       if (late.length) await say(`⏰ давно не отправлены (${late.length}):\n` + late.slice(0, 30).map(o => `${o.inv} · ${esc(o.title)} ${o.size} · оплачен ${day(o.paidAt)}, отправить до ${day(o.paidAt + SEND_DAYS * 864e5)}`).join('\n') + (late.length > 30 ? '\n…все в 📋 заказы' : ''));
       return { statusCode: 200, body: 'ok' };
