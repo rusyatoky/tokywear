@@ -79,6 +79,10 @@ img.studio{-webkit-mask:var(--photo-mask) center/100% 100% no-repeat;mask:var(--
 .acc p,.acc ul{color:#bdb7ae;font-size:14px;line-height:1.6;padding-bottom:16px}
 .acc ul{padding-left:18px}
 .acc img{width:100%;display:block;padding-bottom:16px}
+.size-table{width:100%;border-collapse:collapse;font-size:clamp(11px,2.7vw,14px);font-variant-numeric:tabular-nums;margin:0 0 16px}
+.size-table th,.size-table td{padding:10px 4px;text-align:right;border-top:1.5px solid var(--l)}
+.size-table th:first-child{text-align:left}
+.size-table thead th{color:#bdb7ae;line-height:1.2}
 /* order */
 .of{padding:24px 18px 40px;max-width:560px;margin:0 auto}
 .of h1{font-family:Dela;font-weight:400;font-size:26px;margin-bottom:18px}
@@ -173,8 +177,7 @@ function infoBlocks(){return `<div class="info">
 let sel={};
 function product(id){
  const p=P.find(x=>x.id==id); if(!p) return home();
- app.innerHTML=`<div class="pg"><div><div class="gal" id="gal">${p.img.map((src,i)=>productPhoto(src,`${p.name}, ${i%2?'вид спереди':'вид со спины'}`)).join('')}</div>
- <div class="dots" id="dots">${p.img.map((_,i)=>`<button type="button" aria-label="Фото ${i+1}" aria-current="${i===0}"></button>`).join('')}</div></div>
+ app.innerHTML=`<div class="pg">${productGallery(p,p.name,'ru','cm')}
  <div class="pi"><div class="cap">футболка оверсайз · ${p.no}</div><h1>${p.name}</h1><div class="price">${rub(p.price)}</div>
  <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="cap">размер</span><a class="lnk" href="#" id="sz">таблица размеров</a></div>
  <div class="sizes">${SIZES.map(s=>`<button data-s="${s}" class="${sel[id]==s?'on':''}">${s}</button>`).join('')}</div>
@@ -182,18 +185,44 @@ function product(id){
  <button class="btn" id="buy" ${sel[id]?'':'disabled'}>${sel[id]?'заказать · '+sel[id]:'выбери размер'}</button>
  <div class="acc">
  <details><summary>описание</summary><p>${p.txt}</p>${BASE}</details>
- <details id="szd"><summary>размеры</summary><img src="img/toky_razmery.png" alt="таблица размеров" loading="lazy"></details>
+ ${sizeGuide('ru','cm')}
  <details><summary>доставка и оплата</summary><ul><li>под заказ: 5–7 дней на печать</li><li>доставка СДЭК или Почтой России${ONLINE_PAYMENT_ENABLED?', цена видна при оформлении':''}</li><li>${ONLINE_PAYMENT_ENABLED?'оплата онлайн картой или СБП, чек приходит на почту':'заявки принимаем в Telegram, онлайн-оплата временно недоступна'}</li><li>не подошёл размер: обменяем, <a class="lnk" href="legal.html#ret">как это работает</a></li></ul></details>
  <details><summary>уход</summary><p>Стирать наизнанку при 30–40°, без отбеливателя. Сушить без сушильной машины. Гладить с изнанки.</p></details>
  </div></div></div>`;
- const g=$('#gal'),d=[...document.querySelectorAll('#dots button')];
- g.onscroll=()=>{const i=Math.round(g.scrollLeft/g.clientWidth);d.forEach((x,j)=>x.setAttribute('aria-current',i===j))};
- d.forEach((button,i)=>{button.onclick=()=>g.scrollTo({left:i*g.clientWidth,behavior:'smooth'})});
+ bindGallery();
  document.querySelectorAll('.sizes button').forEach(b=>b.onclick=()=>{sel[id]=b.dataset.s;product(id)});
  $('#sz').onclick=e=>{e.preventDefault();const x=$('#szd');x.open=true;x.scrollIntoView({behavior:'smooth'})};
  $('#buy').onclick=()=>location.hash=`#/order/${id}/${sel[id]}`;
 }
-const MEAS={S:{ru:46,ch:55,ln:70,sh:53},M:{ru:48,ch:60,ln:73,sh:56},L:{ru:50,ch:63,ln:75,sh:59},XL:{ru:52,ch:68,ln:79,sh:64}};
+const MEAS={S:{ru:46,ch:55,ln:70,sh:53,sl:21},M:{ru:48,ch:60,ln:73,sh:56,sl:22},L:{ru:50,ch:63,ln:75,sh:59,sl:23},XL:{ru:52,ch:68,ln:79,sh:64,sl:24}};
+const SIZE_GUIDE_IMAGES={cm:'img/orzue-size-guide-cm.jpg',in:'img/orzue-size-guide-in.jpg'};
+function productGallery(p,name,lang,unit){
+ const russian=lang==='ru',guide=russian?'Таблица размеров':'Size guide';
+ const photos=p.img.map((src,i)=>productPhoto(src,russian?`${name}, ${i%2?'вид спереди':'вид со спины'}`:`${name} photo ${i+1}`));
+ photos.push(`<img src="${SIZE_GUIDE_IMAGES[unit]}" alt="${guide}" loading="lazy" decoding="async">`);
+ const dots=photos.map((_,i)=>{
+  const label=i===photos.length-1?guide:`${russian?'Фото':'Photo'} ${i+1}`;
+  return `<button type="button" aria-label="${label}" aria-current="${i===0}"></button>`;
+ });
+ return `<div><div class="gal" id="gal">${photos.join('')}</div><div class="dots" id="dots">${dots.join('')}</div></div>`;
+}
+function bindGallery(){
+ const gallery=$('#gal'),dots=[...document.querySelectorAll('#dots button')];
+ gallery.onscroll=()=>dots.forEach((dot,i)=>dot.setAttribute('aria-current',i===Math.round(gallery.scrollLeft/gallery.clientWidth)));
+ dots.forEach((dot,i)=>{dot.onclick=()=>gallery.scrollTo({left:i*gallery.clientWidth,behavior:'smooth'})});
+}
+function sizeGuide(lang,unit){
+ const russian=lang==='ru',title=russian?'Таблица размеров':'Size guide';
+ const columns=russian?['Размер','Рукав','Плечи','Ширина груди','Длина']:['Size','Sleeve','Shoulders','Chest width','Length'];
+ const measure=unit==='in'?value=>(value/2.54).toFixed(1):value=>value;
+ const rows=SIZES.map(size=>{
+  const {sl,sh,ch,ln}=MEAS[size];
+  return `<tr><th scope="row">${size}</th>${[sl,sh,ch,ln].map(value=>`<td>${measure(value)}</td>`).join('')}</tr>`;
+ });
+ return `<details id="szd"><summary>${title} (${russian?'см':unit})</summary>
+ <img src="${SIZE_GUIDE_IMAGES[unit]}" alt="${title}" loading="lazy" decoding="async">
+ <table class="size-table" aria-label="${title} (${russian?'см':unit})"><thead><tr>${columns.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></details>`;
+}
 function order(id,size){
  const p=P.find(x=>x.id==id); if(!p||!SIZES.includes(size)) return home();
  const m=MEAS[size];
@@ -331,12 +360,13 @@ function renderMarket(){
 const EUROPE_COUNTRIES='AD AL AT BA BE BG CH CY CZ DE DK EE ES FI FR GB GE GR HR HU IE IS IT LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS SE SI SK SM TR UA VA XK'.split(' ');
 function enRoute(){
  const region=MARKETS[market];
+ const unit=market==='us'?'in':'cm';
  const priceLabel=region.estimatedPrice?'Est. '+region.estimatedPrice:'Price to be announced';
  const shippingNote='We are preparing delivery '+(market==='us'?'to the United States':'to Europe')+'. Availability, prices and any import charges will be confirmed before orders open.';
  const h=location.hash.slice(2).split('/'),p=P.find(x=>x.id===h[1]);scrollTo(0,0);
  if(h[0]==='p'&&p){
- app.innerHTML='<div class="pg"><div><div class="gal" id="gal">'+p.img.map((src,i)=>productPhoto(src,names[p.id]+' photo '+(i+1))).join('')+'</div><div class="dots" id="dots">'+p.img.map((_,i)=>'<button aria-label="Photo '+(i+1)+'" aria-current="'+(i===0)+'"></button>').join('')+'</div></div><div class="pi"><div class="cap">Oversized tee · '+p.no+'</div><h1>'+names[p.id]+'</h1><div class="price">'+priceLabel+'</div><span class="cap">Select size</span><div class="sizes">'+SIZES.map(z=>'<button data-s="'+z+'" class="'+(sel[p.id]===z?'on':'')+'">'+z+'</button>').join('')+'</div><button class="btn" id="int-buy" '+(sel[p.id]?'':'disabled')+'>Request early access</button><p class="note">'+shippingNote+' No payment required.</p><div class="acc"><details><summary>Description</summary><p>'+desc[p.id]+' Black oversized fit, 100% cotton, 250 g/m². Front and back DTF prints.</p></details><details><summary>Size guide (cm)</summary><ul>'+SIZES.map(z=>'<li>'+z+': width '+MEAS[z].ch+', length '+MEAS[z].ln+', shoulders '+MEAS[z].sh+'</li>').join('')+'</ul></details><details><summary>Care</summary><p>Wash inside out at 30–40°C. Do not bleach or tumble dry. Iron inside out.</p></details></div></div></div>';
- const g=$('#gal'),dots=[...document.querySelectorAll('#dots button')];g.onscroll=()=>dots.forEach((b,i)=>b.setAttribute('aria-current',i===Math.round(g.scrollLeft/g.clientWidth)));dots.forEach((b,i)=>b.onclick=()=>g.scrollTo({left:i*g.clientWidth,behavior:'smooth'}));
+ app.innerHTML='<div class="pg">'+productGallery(p,names[p.id],'en',unit)+'<div class="pi"><div class="cap">Oversized tee · '+p.no+'</div><h1>'+names[p.id]+'</h1><div class="price">'+priceLabel+'</div><span class="cap">Select size</span><div class="sizes">'+SIZES.map(z=>'<button data-s="'+z+'" class="'+(sel[p.id]===z?'on':'')+'">'+z+'</button>').join('')+'</div><button class="btn" id="int-buy" '+(sel[p.id]?'':'disabled')+'>Request early access</button><p class="note">'+shippingNote+' No payment required.</p><div class="acc"><details><summary>Description</summary><p>'+desc[p.id]+' Black oversized fit, 100% cotton, 250 g/m². Front and back DTF prints.</p></details>'+sizeGuide('en',unit)+'<details><summary>Care</summary><p>Wash inside out at 30–40°C. Do not bleach or tumble dry. Iron inside out.</p></details></div></div></div>';
+ bindGallery();
  document.querySelectorAll('.sizes button').forEach(b=>b.onclick=()=>{sel[p.id]=b.dataset.s;enRoute()});$('#int-buy').onclick=()=>location.hash='#/order/'+p.id+'/'+sel[p.id];
  }else if(h[0]==='order'&&p&&SIZES.includes(h[2])){
  app.innerHTML='<form class="of" id="int-form"><h1>Request early access</h1><div class="sum">'+productPhoto(p.img[0],names[p.id])+'<div><b>'+names[p.id]+' · '+h[2]+'</b>'+priceLabel+'</div></div><p>Help us plan shipping '+(market==='us'?'to the United States':'to Europe')+'. This is a non-binding request, not an order.</p><label><span class="cap">Country</span><select name="country" required autocomplete="country-name"><option value="">Select a country</option></select></label><label><span class="cap">Postal code (optional)</span><input name="postal" maxlength="20" autocomplete="postal-code"></label><p class="note">Shipping costs will be confirmed before orders open. No payment required. Import taxes may apply.</p><label><span class="cap">Email address</span><input type="email" name="email" required maxlength="254" autocomplete="email"></label><label style="position:absolute;left:-10000px" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label><label class="chk"><input type="checkbox" name="consent" required><span>I want one email when orders open, including any launch discount. I agree to the <a href="legal.html#international" target="_blank" rel="noopener" style="text-decoration:underline">early access privacy notice</a>.</span></label><button class="btn">Send request</button><p id="int-status" role="status" class="note">No payment or commitment.</p></form>';
