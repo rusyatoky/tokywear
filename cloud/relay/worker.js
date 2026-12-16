@@ -29,9 +29,51 @@ async function run(j) {
   return done;
 }
 
+async function sendStudyDigest(req, env) {
+  if (req.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
+  if (!env.STUDY_DIGEST_KEY || !env.OWNER_ID || !env.BOT_TOKEN) {
+    return new Response(null, { status: 503 });
+  }
+
+  const encoder = new TextEncoder();
+  const expected = encoder.encode(`Bearer ${env.STUDY_DIGEST_KEY}`);
+  const supplied = encoder.encode(req.headers.get('Authorization') || '');
+  if (expected.length !== supplied.length || !crypto.subtle.timingSafeEqual(expected, supplied)) {
+    return new Response(null, { status: 403 });
+  }
+
+  let payload;
+  try {
+    payload = await req.json();
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+  if (typeof payload?.text !== 'string' || !payload.text.trim() || payload.text.length > 3500) {
+    return new Response(null, { status: 400 });
+  }
+
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: env.OWNER_ID,
+        text: payload.text,
+        link_preview_options: { is_disabled: true },
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (response.ok && (await response.json()).ok) return Response.json({ ok: true });
+  } catch {
+    // Reply without including the bot token, request URL or digest content.
+  }
+  return Response.json({ ok: false }, { status: 502 });
+}
+
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
+    if (u.pathname === '/study-digest') return sendStudyDigest(req, env);
     if (u.pathname === '/hook' && req.method === 'POST') {
       const r = await fetch(FN + '?a=tg', {
         method: 'POST',
